@@ -13,7 +13,7 @@ const miniTimers = [];
 const now = () => Date.now();
 const gkey = () => 'bmo-game-' + qid;
 function saveG() { try { localStorage.setItem(gkey(), JSON.stringify(G)) } catch (e) { } }
-function newGame(room) { return { room: room || randomRoom(), bidx: 0, step: 0, players: {}, resp: {}, scored: {}, reveal: {}, adj: {}, drawers: {}, drawn: [], mini: {}, buzz: {}, perm: {}, locked: {}, kicked: [], stepStart: now(), timerEnd: null } }
+function newGame(room) { return { room: room || randomRoom(), bidx: 0, step: 0, players: {}, resp: {}, scored: {}, reveal: {}, adj: {}, drawers: {}, drawn: [], mini: {}, buzz: {}, perm: {}, locked: {}, kicked: [], stepStart: now(), timerEnd: null, auto: true } }
 
 async function init() {
   Q = qid && await DB.get('quizzes', qid);
@@ -25,10 +25,10 @@ async function init() {
   $('#qname').textContent = Q.name;
   try { G = JSON.parse(localStorage.getItem(gkey())) } catch (e) { G = null }
   if (!G || !G.room) G = newGame();
-  G.step = clamp(G.step || 0, 0, STEPS.length - 1); G.buzz = G.buzz || {}; G.perm = G.perm || {};
+  G.step = clamp(G.step || 0, 0, STEPS.length - 1); G.buzz = G.buzz || {}; G.perm = G.perm || {}; if (G.auto == null) G.auto = true;
   $('#pvf').src = 'show.html?preview=1&id=' + encodeURIComponent(qid);
   fitPreview(); addEventListener('resize', fitPreview);
-  drawAll();
+  drawAll(); drawAuto();
   connect();
   T = setInterval(tick, 250);
 }
@@ -75,7 +75,7 @@ function onMsg(topic, buf) {
     const isNew = !P;
     G.players[m.pid] = Object.assign(P || { id: m.pid, joined: now() }, { name: n, color, seen: now() });
     send(m.pid, { joined: true, name: n });
-    if (isNew) fx('plop');
+    if (isNew) { fx('plop'); AUTO.lastJoin = now() }
     changed(); return;
   }
   if (!P) { send(m.pid, { rejoin: true }); return }
@@ -105,10 +105,20 @@ function onMsg(topic, buf) {
     return;
   }
   if (st.t === 'buzzer') {
-    const B = (G.buzz[key] = G.buzz[key] || { order: [], fout: [], winner: null });
-    if (m.type !== 'buzz' || G.locked[key] || B.winner || B.order.includes(m.pid)) return;
-    B.order.push(m.pid); send(m.pid, { ack: key });
-    if (buzzCur(B) === m.pid) fx('buzz'); else fx('tick');
+    const B = buzzOf(key);
+    if (m.type !== 'ans') return;
+    if (G.locked[key] || B.winner) { send(m.pid, { ack: key, late: true }); return }
+    const tries = B.tries[m.pid] || 0; if (tries >= BUZZ_TRIES) { send(m.pid, { ack: key, ok: false, left: 0 }); return }
+    const g = String(m.v || '').trim().slice(0, 60); if (!g) return;
+    B.tries[m.pid] = tries + 1;
+    if (acceptList(item(st)).some(a => guessOk(g, a))) {
+      B.winner = m.pid; B.wv = g; B.ms = ms; G.scored[key] = { [m.pid]: Number(round(st).points) || 500 };
+      G.locked[key] = true; G.timerEnd = null; send(m.pid, { ack: key, ok: true }); fx('goed'); fx('applaus');
+    } else {
+      B.wrong.push({ pid: m.pid, v: g }); B.wrong = B.wrong.slice(-12);
+      send(m.pid, { ack: key, ok: false, left: BUZZ_TRIES - tries - 1 }); fx('fout');
+      const on = onlinePlayers(); if (on.length && on.every(p => (B.tries[p.id] || 0) >= BUZZ_TRIES)) lockNow();
+    }
     changed(); return;
   }
   if (st.t === 'teken') {
@@ -147,7 +157,7 @@ function onDraw(m) {
 /* ---------- hulpjes ---------- */
 const round = st => st.r != null ? Q.rounds[st.r] : null;
 const item = st => st.r != null && st.i != null ? Q.rounds[st.r].items[st.i] : null;
-const buzzCur = B => B.order.find(p => !B.fout.includes(p)) || null;
+function buzzOf(key) { const B = (G.buzz[key] = G.buzz[key] || {}); B.tries = B.tries || {}; B.wrong = B.wrong || []; B.winner = B.winner || null; return B }
 const onlinePlayers = () => Object.values(G.players).filter(p => now() - (p.seen || 0) < 30000);
 function score(pid) { let s = G.adj[pid] || 0; for (const k in G.scored) s += (G.scored[k][pid] || 0); return s }
 const playersPub = () => Object.values(G.players).sort((a, b) => a.joined - b.joined).map(p => ({ id: p.id, name: p.name, color: p.color, score: score(p.id), on: now() - (p.seen || 0) < 30000 ? 1 : 0 }));
@@ -167,10 +177,10 @@ function compute(st) {
   const speed = x => clamp(1 - x.ms / T, 0, 1);
   const fastest = () => Object.entries(pts).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([pid, p]) => ({ pid, pts: p }));
   if (st.t === 'uitslag' && K === 'buzzer') {
-    const B = G.buzz[key] || { order: [], fout: [] };
+    const B = buzzOf(key);
+    Object.keys(B.tries).forEach(pid => res[pid] = { ok: false, pts: 0 });
     if (B.winner) { pts[B.winner] = max; res[B.winner] = { ok: true, pts: max } }
-    B.fout.forEach(pid => res[pid] = { ok: false, pts: 0 });
-    reveal = { ans: it.ans || '', winner: B.winner || null };
+    reveal = { ans: acceptList(it)[0] || it.ans || '', winner: B.winner || null, wv: B.wv || '' };
   } else if (st.t === 'uitslag' && K === 'open') {
     const acc = acceptList(it);
     for (const [pid, x] of Object.entries(R)) { const ok = acc.some(a => guessOk(x.v, a)); pts[pid] = ok ? r10(max * (.5 + .5 * speed(x))) : 0; res[pid] = { ok, pts: pts[pid], v: x.v } }
@@ -236,7 +246,7 @@ function go(i) {
   i = clamp(i, 0, STEPS.length - 1);
   miniTimers.splice(0).forEach(clearTimeout);
   const prevKey = STEPS[G.step].key;
-  G.step = i; G.stepStart = now(); G.timerEnd = null; feed = [];
+  G.step = i; G.stepStart = now(); G.timerEnd = null; feed = []; AUTO.readyAt = null;
   const st = STEPS[i], it = item(st);
   if (st.t === 'vraag' || st.t === 'stemmen' || st.t === 'teken' || st.t === 'buzzer') {
     if (!(st.t === 'buzzer' && G.buzz[st.key] && G.buzz[st.key].winner)) G.locked[st.key] = false;
@@ -276,9 +286,40 @@ function startMini(st) {
 }
 function endMini() { const st = STEPS[G.step]; const M = G.mini[st.key]; if (!M || M.phase === 'eind') return; M.phase = 'eind'; G.timerEnd = null; fx('tijd'); changed(); }
 function lockNow() { const st = STEPS[G.step]; if (!st.key) return; if (st.t === 'mini') return endMini(); if (G.locked[st.key]) return; G.locked[st.key] = true; G.timerEnd = null; fx('tijd'); changed() }
+/* ---------- automatisch doorlopen ---------- */
+const AUTO = { readyAt: null, lastJoin: 0, talk: false, talkAt: 0, talkEnd: 0, media: false, mediaEnd: 0, showOn: false };
+const HOLD = { start: 1500, opening: 2500, lobby: 0, uitleg: 2500, ronde: 3500, vraag: 2500, buzzer: 3000, stemmen: 2500, teken: 2500, mini: 3000, uitslag: 6500, 'mini-uitslag': 6500, 'teken-uitslag': 6500, stand: 8000, finale: 3500, moment: 7000, envelop: 4500, winnaar: 9000, eind: 9000, beker: 10000 };
+function autoState() { // geeft [klaar?, uitleg als we wachten]
+  const st = STEPS[G.step], key = st.key, el = now() - G.stepStart, it = item(st);
+  switch (st.t) {
+    case 'start': return [AUTO.showOn, 'Klik op het tv-scherm op “Start de show”'];
+    case 'lobby': { const n = Object.keys(G.players).length; if (!n) return [false, 'Wacht tot er iemand meedoet']; const t = Math.max(30000 - el, 20000 - (now() - AUTO.lastJoin)); return [t <= 0, `Wacht op meer spelers (nog ${Math.ceil(t / 1000)} s)`] }
+    case 'vraag': case 'stemmen': case 'teken': case 'buzzer': return [!!G.locked[key], 'Wacht tot iedereen klaar is of de tijd om is'];
+    case 'mini': return [G.mini[key] && G.mini[key].phase === 'eind', 'Minigame loopt'];
+    case 'moment': { const m = Q.finale.moments[st.i]; if (m && m.mtype === 'video' && AUTO.showOn) { const done = AUTO.mediaEnd > G.stepStart || el > 180000 || (!AUTO.media && el > 15000); return [done, 'Video speelt'] } return [true, ''] }
+    case 'aftellen': return [false, 'Laatste stap'];
+    default: return [true, ''];
+  }
+}
+function autoTick() {
+  const el = $('#autoinfo');
+  if (!G.auto) { if (el) el.textContent = 'Automatisch staat uit: klik zelf op Volgende'; return }
+  if (G.step >= STEPS.length - 1) { if (el) el.textContent = 'Einde van de show'; return }
+  const [ready, why] = autoState();
+  if (!ready) { AUTO.readyAt = null; if (el) el.textContent = why; return }
+  if (AUTO.readyAt == null) AUTO.readyAt = now();
+  const st = STEPS[G.step];
+  const talking = AUTO.talk && now() - AUTO.talkAt < 45000;
+  const at = Math.max(AUTO.readyAt + (HOLD[st.t] ?? 3000), AUTO.talkEnd + 1200);
+  if (talking) { if (el) el.textContent = 'Momo is aan het praten…'; return }
+  const left = Math.ceil((at - now()) / 1000);
+  if (left > 0) { if (el) el.textContent = `Volgende stap over ${left} s`; return }
+  go(G.step + 1);
+}
 function tick() {
   const st = STEPS[G.step];
   if (G.timerEnd && now() >= G.timerEnd) { if (st.t === 'mini') endMini(); else lockNow() }
+  autoTick();
   $('#ttime') && ($('#ttime').textContent = leftSec() ?? '–');
 }
 let lastSoft = 0, softT = null;
@@ -298,7 +339,7 @@ function pubState() {
     if (kind === 'open' && it.hint) P.item.hint = it.hint;
     if (it.media) P.item.media = 1;
   }
-  if (st.t === 'buzzer') { const B = G.buzz[st.key] || { order: [], fout: [], winner: null }; P.item = { q: it.q, t: it.t, kind }; P.buzz = { order: B.order, fout: B.fout, winner: B.winner, cur: B.winner ? null : buzzCur(B) } }
+  if (st.t === 'buzzer') { const B = buzzOf(st.key); P.item = { q: it.q, t: it.t, kind }; P.buzz = { winner: B.winner, wv: B.winner ? (acceptList(it)[0] || B.wv) : null, tries: B.tries, wrong: B.wrong.slice(-8), max: BUZZ_TRIES } }
   if (st.t === 'vraag' || st.t === 'stemmen' || st.t === 'teken') P.answered = Object.keys(G.resp[st.key] || {}).filter(pid => st.t !== 'teken' || G.resp[st.key][pid].ok);
   if (st.t === 'teken') { P.drawer = G.drawers[st.key] || null; P.word = it.word; P.item = { t: it.t } }
   if (st.t === 'mini' || st.t === 'mini-uitslag') { const M = G.mini[st.key] || { game: it.game, phase: 'eind', res: {} }; P.mini = { game: it.game, phase: M.phase, res: M.res }; if (M.seq && M.phase !== 'klaar') P.mini.seq = M.seq }
@@ -319,7 +360,13 @@ function publish(force, entering) {
 }
 function toShow() { publish() }
 function fx(name) { bc.postMessage({ type: 'fx', fx: name, live }) }
-bc.onmessage = e => { if (e.data && e.data.type === 'hello') { publish(true); if (STEPS[G.step].t === 'teken') bc.postMessage({ type: 'strokes', key: STEPS[G.step].key, L: strokes[STEPS[G.step].key] || [] }) } };
+bc.onmessage = e => {
+  const d = e.data || {};
+  if (d.type === 'talk') { AUTO.talk = !!d.on; if (d.on) AUTO.talkAt = now(); else AUTO.talkEnd = now() }
+  if (d.type === 'media') { AUTO.media = d.state === 'play'; if (d.state === 'end') AUTO.mediaEnd = now() }
+  if (d.type === 'started') AUTO.showOn = true;
+  if (d.type === 'hello' && !d.preview) AUTO.showOn = !!d.started;
+  if (d.type === 'hello') { publish(true); if (STEPS[G.step].t === 'teken') bc.postMessage({ type: 'strokes', key: STEPS[G.step].key, L: strokes[STEPS[G.step].key] || [] }) } };
 setInterval(() => { if (G) publish(true) }, 5000); // houdt telefoons bij en ververst de tijd
 
 /* ---------- scherm van de spelleider ---------- */
@@ -335,7 +382,7 @@ function drawNow() {
   $('#nlbl').textContent = `Stap ${G.step + 1} van ${STEPS.length}` + (r ? ` · ronde ${st.r + 1}: ${r.title}` : '');
   $('#ntitle').textContent = st.label;
   const on = onlinePlayers().length, info = [`<span class="tag">👥 ${on} online</span>`];
-  const ctl = [];
+  const ctl = []; let h0 = '';
   if (['vraag', 'stemmen', 'teken'].includes(st.t)) {
     const n = st.t === 'teken' ? Object.values(R).filter(x => x.ok).length : Object.keys(R).length;
     info.push(`<span class="tag" style="background:#d9f7e6">✔ ${n} ${st.t === 'teken' ? 'geraden' : 'geantwoord'}</span>`, `<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`);
@@ -344,12 +391,13 @@ function drawNow() {
     if (G.locked[key]) ctl.push('<button class="btn sm" data-c="reopen">Opnieuw openen</button>');
   }
   if (st.t === 'buzzer') {
-    const B = G.buzz[key] || { order: [], fout: [] }, c = B.winner ? null : buzzCur(B);
-    info.push(`<span class="tag" style="background:#fff4c4">Antwoord: <b>${esc(it.ans || '?')}</b></span>`, `<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`);
-    if (B.winner) info.push(`<span class="tag" style="background:#d9f7e6">✔ ${esc(G.players[B.winner]?.name || '?')} had het goed</span>`);
-    else if (c) { info.push(`<span class="tag" style="background:var(--p2)">🔔 ${esc(G.players[c]?.name || '?')} mag antwoorden</span>`); ctl.push('<button class="btn sm" style="background:#c4f06a" data-c="bgoed">✔ Goed</button>', '<button class="btn sm danger" data-c="bfout">✘ Fout, volgende</button>') }
-    else info.push('<span class="tag">Wachten op een buzzer…</span>');
-    if (B.order.length || B.winner) ctl.push('<button class="btn sm" data-c="breset">Buzzers opnieuw</button>');
+    const B = buzzOf(key);
+    info.push(`<span class="tag" style="background:#fff4c4">Goed: <b>${esc(acceptList(it).join(' / ') || '⚠️ geen antwoord ingevuld')}</b></span>`, `<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`);
+    if (B.winner) info.push(`<span class="tag" style="background:#d9f7e6">✔ ${esc(G.players[B.winner]?.name || '?')} was het snelst</span>`);
+    else info.push(`<span class="tag">${B.wrong.length ? B.wrong.length + ' foute pogingen' : 'Wachten op antwoorden…'}</span>`);
+    if (!G.locked[key]) ctl.push('<button class="btn sm" data-c="lock">⏹ Stop de tijd</button>', '<button class="btn sm" data-c="plus">+10 seconden</button>');
+    if (B.wrong.length || B.winner) ctl.push('<button class="btn sm" data-c="breset">Opnieuw</button>');
+    h0 = B.wrong.slice(-8).reverse().map(x => `<div class="r"><span style="width:180px">${esc(G.players[x.pid]?.name || '?')}</span><s>${esc(x.v)}</s></div>`).join('');
   }
   if (st.t === 'teken') { const d = G.players[G.drawers[key]]; info.push(`<span class="tag" style="background:var(--p4)">✏️ Tekenaar: ${esc(d ? d.name : 'niemand online')}</span>`, `<span class="tag">Woord: <b>${esc(it.word)}</b></span>`); ctl.push('<button class="btn sm" data-c="drawer">Andere tekenaar</button>') }
   if (st.t === 'mini') { const M = G.mini[key]; info.push(`<span class="tag">${esc(MINIGAMES[it.game].label)}: ${{ klaar: 'aftellen…', wacht: 'wachten op groen…', go: 'bezig!', eind: 'klaar' }[M?.phase] || ''}</span>`); if (M && M.phase === 'go' && G.timerEnd) info.push(`<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`); if (M && M.phase !== 'eind') ctl.push('<button class="btn sm" data-c="lock">⏹ Stop het spel</button>'); ctl.push('<button class="btn sm" data-c="restart">Opnieuw beginnen</button>') }
@@ -361,7 +409,7 @@ function drawNow() {
   if (st.t === 'vraag' && K === 'volgorde') info.push(`<span class="tag" style="background:#fff4c4">Volgorde: ${esc(it.a.join(' → '))}</span>`);
   $('#ninfo').innerHTML = info.join(''); $('#nctl').innerHTML = ctl.join('');
   /* uitslag */
-  const rv = G.reveal[key]; let h = '';
+  const rv = G.reveal[key]; let h = h0;
   const nm = pid => esc(G.players[pid]?.name || '?');
   if (st.t === 'uitslag' && rv) {
     if (rv.dist) h = rv.dist.map((n, k) => `<div class="r"><b style="width:24px">${'ABCD'[k]}</b><span style="width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(itemAnswers(r, it)[k])}${k === it.c ? ' ✔' : ''}</span><span class="bar"><b style="width:${n / Math.max(1, Object.keys(R).length) * 100}%;${k === it.c ? 'background:var(--ok)' : ''}"></b></span><b>${n}</b></div>`).join('');
@@ -383,13 +431,7 @@ $('#nctl').addEventListener('click', e => {
   if (c === 'reopen') { G.locked[st.key] = false; G.timerEnd = now() + 15000; changed() }
   if (c === 'drawer') { delete G.drawers[st.key]; pickDrawer(st); strokes[st.key] = []; bc.postMessage({ type: 'draw', key: st.key, m: { clear: true } }); changed() }
   if (c === 'restart') go(G.step);
-  if (c === 'bgoed' || c === 'bfout' || c === 'breset') {
-    const B = (G.buzz[st.key] = G.buzz[st.key] || { order: [], fout: [], winner: null }), cur = buzzCur(B);
-    if (c === 'bgoed' && cur) { B.winner = cur; G.scored[st.key] = { [cur]: Number(round(st).points) || 500 }; G.locked[st.key] = true; G.timerEnd = null; fx('goed'); fx('applaus') }
-    if (c === 'bfout' && cur) { B.fout.push(cur); fx('fout'); if (buzzCur(B)) setTimeout(() => fx('buzz'), 700) }
-    if (c === 'breset') { G.buzz[st.key] = { order: [], fout: [], winner: null }; delete G.scored[st.key]; G.locked[st.key] = false; G.timerEnd = now() + (Number(item(st).t) || 30) * 1000 }
-    changed();
-  }
+  if (c === 'breset') { G.buzz[st.key] = {}; delete G.scored[st.key]; G.locked[st.key] = false; G.timerEnd = now() + (Number(item(st).t) || 30) * 1000; changed() }
   if (c.startsWith('m-')) fx('media-' + c.slice(2));
 });
 function drawPlayers() {
@@ -407,6 +449,8 @@ setInterval(() => G && drawPlayers(), 5000);
 
 /* ---------- knoppen ---------- */
 $('#next').onclick = () => go(G.step + 1);
+function drawAuto() { const b = $('#auto'); b.setAttribute('aria-pressed', G.auto); b.textContent = G.auto ? '⏩ Automatisch: aan' : '⏸ Automatisch: uit' }
+$('#auto').onclick = () => { G.auto = !G.auto; AUTO.readyAt = null; saveG(); drawAuto(); autoTick() };
 $('#prev').onclick = () => go(G.step - 1);
 addEventListener('keydown', e => {
   if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
@@ -424,6 +468,6 @@ let showWin = null;
 $('#openShow').onclick = () => { showWin = window.open('show.html?id=' + encodeURIComponent(qid), 'bmo-show', 'popup,width=1280,height=760'); if (!showWin) location.href = 'show.html?id=' + encodeURIComponent(qid) };
 $('#reset').onclick = () => {
   if (!confirm('Nieuw spel beginnen? Alle spelers en punten worden gewist. De QR-code blijft hetzelfde.')) return;
-  const room = G.room, b = G.bidx; G = newGame(room); G.bidx = b; saveG(); go(0); toast('Nieuw spel gestart');
+  const room = G.room, b = G.bidx; G = newGame(room); G.bidx = b; saveG(); drawAuto(); go(0); toast('Nieuw spel gestart');
 };
 init();

@@ -67,6 +67,7 @@ function onPersonal(m) {
     if (m.err) { delete sent[m.ack]; toast(m.err); sig = ''; draw() }
     if (m.late) { toast('Te laat!') }
     if (P && P.t === 'teken' && m.ok === false) { const i = $('#guess'); if (i) { i.classList.remove('wobble'); void i.offsetWidth; i.classList.add('wobble'); i.select() } const f = $('#gf'); if (f) f.textContent = 'Nee, nog een keer!'; buzz(120) }
+    if (P && P.t === 'buzzer' && m.ok === false) { buzz(200); const b = $('#bzb'); if (b && m.left > 0) { b.disabled = false; b.textContent = 'Verstuur ⚡' } }
     if (P && P.t === 'teken' && m.ok === true) { sent[m.ack] = true; buzz([60, 40, 60]); sig = ''; draw() }
   }
 }
@@ -120,7 +121,7 @@ function draw() {
   const st = P.t, key = P.key;
   const mine = key ? sent[key] : undefined;
   const ans = P.answered && P.answered.includes(pid);
-  const s = [P.n, st, P.locked, mine !== undefined || ans, P.mini && P.mini.phase, P.drawer, P.reveal ? 1 : 0, P.buzz ? [P.buzz.cur, P.buzz.winner, (P.buzz.fout || []).includes(pid), (P.buzz.order || []).indexOf(pid)].join(',') : '', st === 'lobby' || st === 'stand' || st === 'eind' ? P.players.length : ''].join('|');
+  const s = [P.n, st, P.locked, mine !== undefined || ans, P.mini && P.mini.phase, P.drawer, P.reveal ? 1 : 0, P.buzz ? [P.buzz.winner, (P.buzz.tries || {})[pid] || 0].join(',') : '', st === 'lobby' || st === 'stand' || st === 'eind' ? P.players.length : ''].join('|');
   if (s === sig) return;
   sig = s;
   scr.className = 'scr';
@@ -167,15 +168,13 @@ function vraag(mine, ans) {
 }
 const vo = { key: null, pick: [] };
 function buzzer() {
-  const B = P.buzz || {}, me = pid;
-  const head = `<p class="sub center" style="margin:0">${esc(P.round ? P.round.title : '')}</p><h2 class="center">${esc(P.item.q)}</h2>`;
-  if (B.winner) { const w = P.players.find(p => p.id === B.winner); return head + resBox(B.winner === me, B.winner === me ? 'Goed!' : `${esc(w ? w.name : '?')} had hem!`, '', B.winner === me ? P.round.points : 0) }
-  if (B.cur === me) return `${head}<div class="res ok pop"><div style="font-size:60px">🎤</div><h1>Jij mag!</h1><p style="font-size:18px">Zeg je antwoord hardop</p></div>`;
-  if ((B.fout || []).includes(me)) return `${head}<div class="res no pop"><h2>Helaas, fout 😬</h2><p>Misschien weet een ander het.</p></div>`;
-  const pos = (B.order || []).filter(id => !(B.fout || []).includes(id)).indexOf(me);
-  if (pos > 0) return `${head}<div class="res mid pop"><h2>Je staat in de rij</h2><p>Plek ${pos + 1}. Als het fout is, ben jij misschien aan de beurt!</p></div>`;
+  const B = P.buzz || {}, me = pid, max = B.max || 3, tries = (B.tries || {})[me] || 0, left = max - tries;
+  const head = `<p class="sub center" style="margin:0">${esc(P.round ? P.round.title : '')}</p><h2 class="center">${esc(P.item.q)}</h2><div class="ring" id="tm"></div>`;
+  if (B.winner) { const w = P.players.find(p => p.id === B.winner); return head + resBox(B.winner === me, B.winner === me ? 'Jij was het snelst!' : `${esc(w ? w.name : '?')} was sneller`, B.wv ? `Het antwoord: <b>${esc(B.wv)}</b>` : '', B.winner === me ? P.round.points : 0) }
   if (P.locked) return `${head}<div class="res no pop"><h2>Tijd is om! ⏰</h2></div>`;
-  return `${head}<button class="tapbtn" id="buzz" style="background:#ff4f5e;color:#fff">BUZZ</button>`;
+  if (left <= 0) return `${head}<div class="res no pop"><h2>Je kansen zijn op 😬</h2><p>Misschien weet een ander het.</p></div>`;
+  const note = tries ? `<b style="color:#ffd93b">Nee, dat is het niet!</b> Nog ${left} ${left === 1 ? 'kans' : 'kansen'}.` : `Wie het als eerste goed intypt, wint. Je hebt ${max} kansen.`;
+  return `${head}<p class="sub center" style="margin:0" id="bzf">${note}</p><input class="inp" id="bzi" type="text" maxlength="60" autocomplete="off" autocorrect="off" placeholder="Typ snel je antwoord" enterkeyhint="send" style="text-align:center;font-weight:800"><button class="btn yel xl" id="bzb" style="background:#ff4f5e;color:#fff">Verstuur ⚡</button>`;
 }
 function uitslag() {
   const R = P.reveal || {}, r = (R.res || {})[pid], it = P.item;
@@ -344,7 +343,7 @@ function bindScreen() {
   const gb = $('#gb'); if (gb) { const go = () => { const v = $('#guess').value.trim(); if (!v) return; pub({ type: 'ans', key: P.key, v }); $('#guess').value = ''; $('#gf').textContent = '…'; $('#guess').focus() }; gb.onclick = go; $('#guess').addEventListener('keydown', e => { if (e.key === 'Enter') go() }) }
   bindPad();
   bindMini();
-  const bz = $('#buzz'); if (bz) bz.addEventListener('pointerdown', e => { e.preventDefault(); bz.disabled = true; bz.textContent = '…'; buzz(120); pub({ type: 'buzz', key: P.key }) });
+  const bzb = $('#bzb'); if (bzb) { const go = () => { const v = $('#bzi').value.trim(); if (!v) { $('#bzi').focus(); return } bzb.disabled = true; bzb.textContent = '…'; buzz(40); pub({ type: 'ans', key: P.key, v }) }; bzb.onclick = go; $('#bzi').addEventListener('keydown', e => { if (e.key === 'Enter') go() }) }
   const ob = $('#openb'); if (ob) { const go = () => { const v = $('#open').value.trim(); if (!v) { $('#open').focus(); return } answer(P.key, v) }; ob.onclick = go; $('#open').addEventListener('keydown', e => { if (e.key === 'Enter') go() }) }
   $$('[data-vo]').forEach(b => b.onclick = () => { const i = Number(b.dataset.vo); if (vo.pick.includes(i)) return; vo.pick.push(i); b.disabled = true; $(`[data-vn="${i}"]`).textContent = vo.pick.length; buzz(20); if (vo.pick.length === P.item.a.length) answer(P.key, vo.pick.map(k => P.item.perm[k])) });
   const vr = $('#volr'); if (vr) vr.onclick = () => { vo.pick = []; $$('[data-vo]').forEach(b => b.disabled = false); $$('[data-vn]').forEach(n => n.textContent = '·') };

@@ -38,7 +38,7 @@ const ROUND_TYPES = {
   foto: { label: 'Fotoquiz', name: 'Wat zie je?', col: '#c9b2ff', desc: 'Een foto begint helemaal ingezoomd en zoomt langzaam uit. Wie raadt het eerst?' },
   emoji: { label: 'Raad de emoji', name: 'Raad de emoji', col: '#fff27a', desc: "Emoji's als hint (film, liedje, uitje). Typ het antwoord op je telefoon." },
   volgorde: { label: 'Zet in volgorde', name: 'Zet in volgorde', col: '#9fb4ff', desc: 'Zet vier dingen in de goede volgorde, bijvoorbeeld van vroeg naar laat in het jaar.' },
-  buzzer: { label: 'Buzzerronde', name: 'Snelste vinger', col: '#ff8a8a', desc: 'Druk als eerste op de buzzer en zeg het antwoord hardop. Jij keurt goed of fout.' },
+  buzzer: { label: 'Buzzerronde', name: 'Snelste vinger', col: '#ff8a8a', desc: 'Wie het goede antwoord als eerste intypt, wint de punten. Iedereen heeft 3 kansen.' },
   nooit: { label: 'Ik heb nog nooit…', name: 'Ik heb nog nooit…', col: '#f7b5ff', desc: 'Wel of nooit gedaan? De kleinste groep krijgt de punten.' },
   leugen: { label: 'Wat is de leugen?', name: 'Twee waarheden, één leugen', col: '#a5f2a0', desc: 'Drie uitspraken over iemand van de groep. Welke is gelogen?' }
 };
@@ -51,6 +51,7 @@ function itemKind(r, it) {
   }
 }
 function itemAnswers(r, it) { return r.type === 'waar' ? ['Waar', 'Niet waar'] : r.type === 'nooit' ? ['Ik wel', 'Ik nooit'] : (it.a || []) }
+const BUZZ_TRIES = 3;
 const acceptList = it => String(it.ans || '').split(/[\/;,]| of /).map(x => x.trim()).filter(Boolean);
 const SEQCOL = ['#ffd93b', '#ff4f9a', '#3d8bff', '#2fbf71'];
 const MINIGAMES = {
@@ -213,7 +214,7 @@ function sampleQuiz() {
       { id: uid(), type: 'volgorde', title: 'Zet in volgorde', intro: 'Zet in volgorde! Wie weet nog wanneer wat gebeurde?', points: 1000, items: [
         { id: uid(), q: 'Zet deze uitjes van vroeg naar laat in het jaar', a: ['Wintersport', 'Koningsdag', 'Ibiza', 'Sinterklaas'], t: 30 }
       ] },
-      { id: uid(), type: 'buzzer', title: 'Snelste vinger', intro: 'De buzzerronde! Wie het eerst drukt, mag antwoorden. Hardop!', points: 500, items: [
+      { id: uid(), type: 'buzzer', title: 'Snelste vinger', intro: 'De snelste-vinger-ronde! Wie het antwoord als eerste goed intypt, pakt de punten. Je hebt drie kansen.', points: 500, items: [
         { id: uid(), q: 'Noem de hoofdstad van Australië', ans: 'Canberra', t: 30 },
         { id: uid(), q: 'Hoeveel spelers staan er bij voetbal per team op het veld?', ans: '11', t: 30 }
       ] },
@@ -282,7 +283,7 @@ function momoLine(quiz, step, P) {
       if (k === 'nooit') return it.q;
       if (r.type === 'foto') return (it.q || 'Wat zie je hier?') + ' Hoe eerder je het weet, hoe meer punten.';
       return it.q }
-    case 'buzzer': return it.q + ' Wie drukt als eerste?';
+    case 'buzzer': return it.q + ' Wie typt hem als eerste goed?';
     case 'uitslag': {
       const k = itemKind(r, it);
       if (k === 'buzzer') { const w = P && P.reveal && P.reveal.winner && P.players && P.players.find(p => p.id === P.reveal.winner); return `Het antwoord was: ${it.ans || '?'}! ${w ? w.name + ' had hem!' : ''} ${it.momo || ''}` }

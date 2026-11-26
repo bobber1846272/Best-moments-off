@@ -9,7 +9,7 @@ Een eigen spelavond-show voor oudejaarsavond: jij presenteert op de tv, je vrien
 | Scherm | Waarvoor | Waar |
 |---|---|---|
 | **Ontwerp** | Rondes, vragen, minigames, tekenwoorden en de finale-momenten maken. Ook het thema en de showeffecten kiezen. | Laptop |
-| **Spelleider** | De show doorklikken (spatiebalk), spelers en punten beheren en effecten afvuren. | Laptop |
+| **Spelleider** | De motor van de show: loopt vanzelf door (of klik zelf met de spatiebalk), spelers en punten beheren en effecten afvuren. | Laptop |
 | **Presentatie** | Wat iedereen op de tv ziet. Open je vanuit de spelleider met “Presentatiescherm openen”. | Tv (via HDMI) |
 | **Telefoon** | Meedoen via de QR-code: antwoorden, stemmen, schudden, tekenen en je eigen score zien. | Telefoons |
 
@@ -18,7 +18,8 @@ Een eigen spelavond-show voor oudejaarsavond: jij presenteert op de tv, je vrien
 1. Open de site op je laptop en klik op **Nieuwe show** (je begint met een voorbeeld dat je kunt aanpassen).
 2. Klik op **Show starten**. Klik daarna op **Presentatiescherm openen**, sleep dat venster naar de tv en klik op **Start presentatie**.
 3. Vrienden scannen de QR-code op de tv.
-4. Klik de show door met de spatiebalk of de knop **Volgende**.
+4. Klik op het tv-scherm op **Start de show**. Daarna loopt alles vanzelf: Momo praat, vragen sluiten als iedereen heeft geantwoord of de tijd om is, en de show gaat door naar de uitslag en de volgende vraag. Niemand hoeft goed of fout te keuren. Wil je zelf bepalen wanneer het verder gaat, zet dan **Automatisch** uit en klik door met de spatiebalk of **Volgende**.
+   In de lobby wacht de show tot er iemand meedoet en er 20 seconden niemand nieuw bijkomt. Bij de buzzerronde wint wie het goede antwoord als eerste intypt (iedereen heeft 3 kansen).
 
 ## Rondes
 

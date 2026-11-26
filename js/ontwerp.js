@@ -103,7 +103,7 @@ function itemHTML(r, p, i, n) {
     ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
   if (r.type === 'buzzer') return `<div class="item">${hd('Buzzervraag')}
     <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Vraag', p + '.q')}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
-    ${F('Antwoord (zie alleen jij als spelleider)', p + '.ans')}
+    ${F('Goede antwoorden (meerdere mag, scheid met /). Wie dit als eerste intypt, wint.', p + '.ans', { ph: 'Parijs / Paris' })}
     ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
   if (r.type === 'nooit') return `<div class="item">${hd('Ik heb nog nooit…')}
     <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Stelling', p + '.q', { ph: 'Ik heb nog nooit…' })}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>

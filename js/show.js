@@ -39,14 +39,14 @@ bc.onmessage = async e => {
   if (m.type === 'draw') { if (m.m.clear) redraw([]); else drawSeg(m.m) }
   if (m.type === 'strokes') redraw(m.L);
 };
-bc.postMessage({ type: 'hello' });
+bc.postMessage({ type: 'hello', started: !PREVIEW && started, preview: PREVIEW });
 setTimeout(() => { if (!P) $('#conn').hidden = false }, 2500);
 
 /* ---------- stem van Momo ---------- */
 let vv = null; const synth = window.speechSynthesis;
 function pickVoice() { try { const v = synth.getVoices().filter(x => /^nl/i.test(x.lang)); vv = v.find(x => /google/i.test(x.name)) || v.find(x => /xander|frank|male|man|guus|maarten/i.test(x.name)) || v[0] || null } catch (e) { } }
 if (synth) { pickVoice(); try { synth.onvoiceschanged = pickVoice } catch (e) { } }
-function talking(on) { $$('#scenes .momo').forEach(m => m.classList.toggle('talk', on)) }
+function talking(on) { $$('#scenes .momo').forEach(m => m.classList.toggle('talk', on)); if (!PREVIEW) bc.postMessage({ type: 'talk', on }) }
 function say(text) {
   const cc = $('#cc');
   const showCC = () => { if (Q && Q.show.ondertitels) { cc.textContent = text; cc.hidden = false } };
@@ -156,7 +156,7 @@ async function mediaHTML(it, cls = '') {
   if (it.mtype === 'audio') return `<audio src="${u}" preload="auto" ${PREVIEW ? 'muted' : ''}></audio><div class="eq">${'<i></i>'.repeat(9).replace(/<i><\/i>/g, () => `<i style="animation-delay:${-Math.random()}s"></i>`)}</div>`;
   return `<img src="${u}" alt="" class="${cls}">`;
 }
-function autoplay(el, delay = 800) { const m = el.querySelector('video,audio'); if (!m) return; later(() => { m.play().then(() => $$('.eq', el).forEach(e => e.classList.remove('paused'))).catch(() => { $$('.eq', el).forEach(e => e.classList.add('paused')) }) }, delay); m.addEventListener('pause', () => $$('.eq', el).forEach(e => e.classList.add('paused'))); m.addEventListener('play', () => $$('.eq', el).forEach(e => e.classList.remove('paused'))) }
+function autoplay(el, delay = 800) { const m = el.querySelector('video,audio'); if (!m) return; later(() => { m.play().then(() => $$('.eq', el).forEach(e => e.classList.remove('paused'))).catch(() => { $$('.eq', el).forEach(e => e.classList.add('paused')) }) }, delay); m.addEventListener('pause', () => $$('.eq', el).forEach(e => e.classList.add('paused'))); m.addEventListener('play', () => { $$('.eq', el).forEach(e => e.classList.remove('paused')); if (!PREVIEW) bc.postMessage({ type: 'media', state: 'play' }) }); m.addEventListener('ended', () => { if (!PREVIEW) bc.postMessage({ type: 'media', state: 'end' }) }) }
 function bars(el) { later(() => $$('[data-w]', el).forEach(b => b.style.width = b.dataset.w + '%'), 300) }
 function standRows(list, top = 8) {
   const max = Math.max(1, ...list.map(p => p.score));
@@ -222,7 +222,7 @@ const S = {
   },
   buzzer: st => { const r = Q.rounds[st.r], it = r.items[st.i];
     return `${hd(esc(r.title), `Vraag ${st.i + 1}/${r.items.length}`)}<div style="position:absolute;left:5cqw;right:5cqw;top:9cqw;text-align:center"><h2 style="font-size:${it.q.length > 70 ? 3.4 : 4.4}cqw;line-height:1.1">${esc(it.q)}</h2></div>
-    <div class="center" style="top:16cqw" id="bz"></div><div class="foot">${momo(6.5)}<span class="bub" style="font-size:1.6cqw">Druk op je buzzer en zeg het hardop!</span><span style="margin-left:auto"></span>${timerHTML()}</div>` },
+    <div class="center" style="top:16cqw" id="bz"></div><div class="foot">${momo(6.5)}<span class="bub" style="font-size:1.6cqw">Typ het antwoord op je telefoon. Wie het eerst goed heeft, wint!</span><span style="margin-left:auto"></span>${timerHTML()}</div>` },
   mini: st => {
     const it = itemOf(), g = MINIGAMES[it.game], r = Q.rounds[st.r];
     let body = '';
@@ -314,12 +314,11 @@ let lastBuzz = null;
 const UPD = {
   buzzer(el) {
     const B = P.buzz || {}, z = $('#bz', el); if (!z) return;
-    const sig = [B.cur, B.winner, (B.order || []).length, (B.fout || []).length].join('|'); if (z._sig === sig) return; z._sig = sig;
-    const q = (B.order || []).filter(id => id !== B.cur && !(B.fout || []).includes(id) && id !== B.winner);
-    if (B.winner) { const w = pl(B.winner); z.innerHTML = `<div class="pop"><span class="av" style="width:16cqw;height:16cqw;font-size:8cqw;background:${esc(w.color)}">${esc(w.name.charAt(0).toUpperCase())}</span><h2 class="t-m y" style="margin-top:1cqw">${esc(w.name)} heeft hem!</h2></div>`; confetti(80); flash() }
-    else if (B.cur) { const c = pl(B.cur); z.innerHTML = `<div class="pop"><span class="av shake" style="width:16cqw;height:16cqw;font-size:8cqw;background:${esc(c.color)}">${esc(c.name.charAt(0).toUpperCase())}</span><h2 class="t-m" style="margin-top:1cqw">${esc(c.name)} mag antwoorden!</h2><div class="chips" style="justify-content:center;margin-top:1.4cqw">${q.map(id => `<span class="chip">${avatar(pl(id))}${esc(pl(id).name)}</span>`).join('')}</div></div>`; if (lastBuzz !== B.cur) flash() }
-    else z.innerHTML = `<div class="sub blink" style="font-size:3cqw">Wie drukt als eerste?</div>`;
-    lastBuzz = B.cur;
+    const W = B.wrong || [], sig = [B.winner, W.length, W.length && W[W.length - 1].v].join('|'); if (z._sig === sig) return; z._sig = sig;
+    const wrong = `<div style="display:flex;gap:1cqw;justify-content:center;flex-wrap:wrap;margin-top:2cqw">${W.map((x, i) => `<span class="gbub ${i === W.length - 1 && !B.winner ? 'pop' : ''}">${avatar(pl(x.pid))}<s>${esc(x.v)}</s></span>`).join('')}</div>`;
+    if (B.winner) { const w = pl(B.winner); z.innerHTML = `<div class="pop"><span class="av" style="width:16cqw;height:16cqw;font-size:8cqw;background:${esc(w.color)}">${esc(w.name.charAt(0).toUpperCase())}</span><h2 class="t-m y" style="margin-top:1cqw">${esc(w.name)} was het snelst!</h2></div>`; if (lastBuzz !== B.winner) { confetti(80); flash() } }
+    else z.innerHTML = `<div><div class="sub blink" style="font-size:3cqw">Wie typt hem als eerste goed?</div>${wrong}</div>`;
+    lastBuzz = B.winner;
   },
   mini(el) {
     const M = P.mini || {}, res = M.res || {};
@@ -363,6 +362,6 @@ function redraw(L) { const c = cv(); if (!c) return; c.getContext('2d').clearRec
 
 /* ---------- starten en volledig scherm ---------- */
 function toggleFs() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }) } catch (e) { } }
-$('#startb').onclick = () => { started = true; $('#startov').hidden = true; Snd.A(); toggleFs(); try { synth && synth.speak(new SpeechSynthesisUtterance('')) } catch (e) { } if (P) { cur = -1; render() } };
+$('#startb').onclick = () => { started = true; bc.postMessage({ type: 'started' }); $('#startov').hidden = true; Snd.A(); toggleFs(); try { synth && synth.speak(new SpeechSynthesisUtterance('')) } catch (e) { } if (P) { cur = -1; render() } };
 $('#fsb').onclick = toggleFs;
 addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFs() });
