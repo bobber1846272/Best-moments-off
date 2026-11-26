@@ -91,7 +91,7 @@ function fxLoop() {
   if (parts.length) requestAnimationFrame(fxLoop); else { fxRun = false; ctx.clearRect(0, 0, fxc.width, fxc.height) }
 }
 function doFx(f) {
-  const map = { confetti: () => { confetti(); Snd.tada() }, vuurwerk: () => fireworks(), flits: flash, 'gordijn-dicht': () => { curtain('close'); Snd.whoosh() }, 'gordijn-open': () => { curtain('open'); Snd.whoosh() }, applaus: () => Snd.applaus(), drum: () => Snd.drum(2.5), tada: () => Snd.tada(), ooh: () => Snd.ooh(), boe: () => Snd.boe(), knal: () => Snd.knal(), plop: () => Snd.plop(), tick: () => Snd.tick(), goed: () => Snd.goed(), tijd: () => { Snd.fout() }, hush, spots: () => { }, live: () => { } };
+  const map = { confetti: () => { confetti(); Snd.tada() }, vuurwerk: () => fireworks(), flits: flash, 'gordijn-dicht': () => { curtain('close'); Snd.whoosh() }, 'gordijn-open': () => { curtain('open'); Snd.whoosh() }, applaus: () => Snd.applaus(), drum: () => Snd.drum(2.5), tada: () => Snd.tada(), ooh: () => Snd.ooh(), boe: () => Snd.boe(), knal: () => Snd.knal(), plop: () => Snd.plop(), tick: () => Snd.tick(), goed: () => Snd.goed(), tijd: () => { Snd.fout() }, buzz: () => Snd.buzz(), fout: () => Snd.fout(), hush, spots: () => { }, live: () => { } };
   if (map[f]) map[f]();
   if (f.startsWith('media-')) { const v = $('#scenes .sc:last-child video, #scenes .sc:last-child audio'); if (v) { if (f === 'media-play') v.play().catch(() => { }); if (f === 'media-pause') v.pause(); if (f === 'media-restart') { v.currentTime = 0; v.play().catch(() => { }) } $$('.eq').forEach(e => e.classList.toggle('paused', v.paused)) } }
 }
@@ -144,6 +144,7 @@ function update() {
   const ch = $('#chips', el); if (ch) { const known = new Set($$('[data-pid]', ch).map(x => x.dataset.pid)); const ps = players(); if (ps.length !== known.size || ps.some(p => !known.has(p.id))) ch.innerHTML = ps.map(p => `<span class="chip ${known.has(p.id) ? '' : 'pop'} ${p.on ? '' : 'off'}" data-pid="${esc(p.id)}">${avatar(p)}${esc(p.name)}</span>`).join(''); const n = $('#pn', el); if (n) n.textContent = ps.length }
   if (P.answered) $$('[data-ans]', el).forEach(x => x.classList.toggle('on', P.answered.includes(x.dataset.ans)));
   if (P.t === 'mini') UPD.mini(el);
+  if (P.t === 'buzzer') UPD.buzzer(el);
   if (P.t === 'teken') UPD.teken(el);
   if (P.t === 'stemmen') { const v = $('#vb', el); if (v) v.style.width = (P.answered.length / Math.max(1, players().filter(p => p.on).length) * 100) + '%' }
   if (P.locked && ['vraag', 'stemmen', 'teken'].includes(P.t) && !el._locked) { el._locked = true; const s = $('#stopmsg', el); if (s) s.hidden = false; el.querySelectorAll('audio,video').forEach(m => m.pause()) }
@@ -176,25 +177,39 @@ const S = {
     return `${hd('Zo werkt het')}<div class="center"><div style="width:90%"><h2 class="t-l rise" style="margin-bottom:3.4cqw">${Q.rounds.length} rondes${Q.finale.moments.length ? ' en een finale' : ''}</h2><div style="display:grid;grid-template-columns:repeat(${Math.min(cards.length, 7)},1fr);gap:1.6cqw">${cards.join('')}</div></div></div>` },
   ronde: st => { const r = Q.rounds[st.r]; return `<div class="center"><div><div class="sub rise">Ronde ${st.r + 1} van ${Q.rounds.length}</div><h1 class="t-xl pop" style="animation-delay:.3s;margin:1cqw 0;font-size:${r.title.length > 16 ? 7 : 9}cqw">${esc(r.title)}</h1><span class="cat rise" style="animation-delay:.6s;background:${ROUND_TYPES[r.type].col}">${esc(ROUND_TYPES[r.type].label)}</span></div></div>${momo(13, 'position:absolute;left:5cqw;bottom:2cqw', 'bob')}` },
   vraag: async st => {
-    const r = Q.rounds[st.r], it = r.items[st.i], k = P.item.kind, md = await mediaHTML(it);
+    const r = Q.rounds[st.r], it = r.items[st.i], k = P.item.kind, zoom = r.type === 'foto' && it.mtype === 'image', md = await mediaHTML(it, zoom ? 'zoomfoto' : '');
     const head = hd(esc(r.title), `Vraag ${st.i + 1}/${r.items.length}`);
     const hasImg = md && it.mtype !== 'audio';
     let body = '';
-    if (k === 'keuze') body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw">${it.a.map((a, i) => `<div class="qa pop" style="animation-delay:${.3 + i * .12}s;background:${ACOL[i]};${hasImg ? 'font-size:2.2cqw;padding:1.4cqw' : ''}"><span class="l">${'ABCD'[i]}</span>${esc(a)}</div>`).join('')}</div>`;
+    if (k === 'nooit') body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:2cqw">${['🙋 Ik wel', '🙅 Ik nooit'].map((a, i) => `<div class="qa pop" style="animation-delay:${.3 + i * .15}s;background:${ACOL[i * 2]};justify-content:center;font-size:3.6cqw">${a}</div>`).join('')}</div>`;
+    if (k === 'open') body = `<div class="wcard pop" style="text-align:center;font-size:2.6cqw;font-weight:800;animation-delay:.3s">${it.hint ? `<span class="cat" style="margin-right:1cqw">${esc(it.hint)}</span>` : ''}⌨️ Typ je antwoord op je telefoon</div>`;
+    if (k === 'volgorde') body = `<div style="display:grid;grid-template-columns:repeat(${P.item.a.length},1fr);gap:1.4cqw">${P.item.a.map((a, i) => `<div class="qa pop" style="animation-delay:${.3 + i * .12}s;background:${ACOL[i % 4]};flex-direction:column;justify-content:center;text-align:center;font-size:2.4cqw;min-height:12cqw">${esc(a)}</div>`).join('')}</div><div class="sub">Zet ze op je telefoon in de goede volgorde</div>`;
+    if (k === 'keuze') body = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw">${P.item.a.map((a, i) => `<div class="qa pop" style="animation-delay:${.3 + i * .12}s;background:${ACOL[i]};${hasImg ? 'font-size:2.2cqw;padding:1.4cqw' : ''}"><span class="l">${'ABCD'[i]}</span>${esc(a)}</div>`).join('')}</div>`;
     if (k === 'getal') body = `<div class="wcard pop" style="text-align:center;font-size:3cqw;font-weight:800;animation-delay:.3s">🔢 Typ je getal op je telefoon</div>`;
     if (k === 'wie') body = `<div class="chips" style="justify-content:center">${players().map(p => `<span class="chip pop" data-ans="${esc(p.id)}">${avatar(p)}${esc(p.name)}</span>`).join('')}</div>`;
-    const q = `<h2 style="font-size:${it.q.length > 70 ? 3.2 : 3.9}cqw;line-height:1.1">${esc(it.q)}</h2>`;
-    const main = hasImg ? `<div style="position:absolute;left:4cqw;right:4cqw;top:7.5cqw;bottom:13cqw;display:grid;grid-template-columns:1.1fr 1fr;gap:3cqw"><div class="media">${md}</div><div style="display:flex;flex-direction:column;gap:2.4cqw;justify-content:center">${q}${body}</div></div>`
-      : `<div style="position:absolute;left:5cqw;right:5cqw;top:8cqw;bottom:13cqw;display:flex;flex-direction:column;justify-content:center;gap:3cqw;text-align:center">${q}${md ? `<div style="display:grid;place-items:center">${md}</div>` : ''}${body}</div>`;
+    const q = r.type === 'emoji' ? `<div class="pop" style="font-size:11cqw;line-height:1.1">${esc(it.q)}</div>` : `<h2 style="font-size:${(it.q || '').length > 70 ? 3.2 : 3.9}cqw;line-height:1.1">${r.type === 'nooit' && !/^ik heb/i.test(it.q) ? 'Ik heb nog nooit… ' : ''}${esc(it.q)}</h2>`;
+    const zt = zoom ? `<style>.zoomfoto{--zt:${Math.max(5, Number(it.t) || 20)}s}</style>` : '';
+    const main = zt + (hasImg ? `<div style="position:absolute;left:4cqw;right:4cqw;top:7.5cqw;bottom:13cqw;display:grid;grid-template-columns:1.1fr 1fr;gap:3cqw"><div class="media">${md}</div><div style="display:flex;flex-direction:column;gap:2.4cqw;justify-content:center">${q}${body}</div></div>`
+      : `<div style="position:absolute;left:5cqw;right:5cqw;top:8cqw;bottom:13cqw;display:flex;flex-direction:column;justify-content:center;gap:3cqw;text-align:center">${q}${md ? `<div style="display:grid;place-items:center">${md}</div>` : ''}${body}</div>`);
     return `${head}${main}<div class="foot">${momo(6.5)}<span class="bub" style="font-size:1.6cqw" id="stopmsg" hidden>Tijd is om!</span><span style="margin-left:auto"><b id="acount">0</b> van <span id="atotal">0</span> ${k === 'wie' ? 'gekozen' : 'geantwoord'}</span>${timerHTML()}</div>`;
   },
   uitslag: async st => {
     const r = Q.rounds[st.r], it = r.items[st.i], R = P.reveal || {}, k = P.item.kind;
     const head = hd(esc(r.title), `Vraag ${st.i + 1}/${r.items.length}`);
     const bubble = it.momo ? `${momo(8, 'position:absolute;left:4cqw;bottom:1.4cqw')}<div class="bub" style="position:absolute;left:13.5cqw;bottom:4.6cqw;font-size:1.7cqw">${esc(it.momo)}</div>` : momo(8, 'position:absolute;left:4cqw;bottom:1.4cqw');
+    const fastChips = (d = 1) => (R.fast || []).map((x, i) => `<div class="chip rise" style="animation-delay:${d + i * .25}s">${avatar(pl(x.pid))}${esc(pl(x.pid).name)} <b class="y">+${x.pts}</b></div>`).join('');
+    if (k === 'buzzer') { const w = R.winner ? pl(R.winner) : null;
+      return `${head}<div class="center"><div><div class="sub">${esc(it.q)}</div><h1 class="pop y" style="font-size:7cqw;margin:1.4cqw 0">${esc(R.ans || '')}</h1>${w ? `<div class="chip rise" style="display:inline-flex;font-size:2.6cqw;animation-delay:.6s">${avatar(w)}${esc(w.name)} <b class="y">+${(R.res[R.winner] || {}).pts || 0}</b></div>` : '<div class="sub">Niemand had hem goed</div>'}</div></div>${bubble}` }
+    if (k === 'open') return `${head}<div class="center"><div style="width:86%"><div class="sub">${r.type === 'emoji' ? `<span style="font-size:6cqw">${esc(it.q)}</span>` : esc(it.q)}</div><h1 class="pop y" style="font-size:6.4cqw;margin:1.4cqw 0">${esc(R.ans || '')}</h1>
+      <div style="display:flex;gap:1.4cqw;justify-content:center;flex-wrap:wrap">${fastChips(.8) || '<div class="sub">Niemand had het goed!</div>'}</div>
+      <div style="display:flex;gap:1cqw;justify-content:center;flex-wrap:wrap;margin-top:2cqw">${(R.wrong || []).map(x => `<span class="gbub">${avatar(pl(x.pid))}<s>${esc(x.v)}</s></span>`).join('')}</div></div></div>${bubble}`;
+    if (k === 'volgorde') return `${head}<div style="position:absolute;left:5cqw;right:5cqw;top:8cqw"><h2 style="font-size:3cqw;margin-bottom:2.4cqw;text-align:center">${esc(it.q)}</h2><div style="display:grid;grid-template-columns:repeat(${P.item.a.length},1fr);gap:1.4cqw">${P.item.a.map((a, i) => `<div class="qa rise" style="animation-delay:${.3 + i * .4}s;background:${ACOL[i % 4]};flex-direction:column;justify-content:center;text-align:center;font-size:2.4cqw;min-height:12cqw"><span class="l">${i + 1}</span>${esc(a)}</div>`).join('')}</div>
+      <div style="display:flex;gap:1.4cqw;justify-content:center;margin-top:2.6cqw">${fastChips(2) || '<div class="sub">Niemand had alles goed</div>'}</div></div>${bubble}`;
+    if (k === 'nooit') { const col = (ids, t, i) => `<div class="wcard pop" style="animation-delay:${.3 + i * .2}s;${R.min === i ? 'box-shadow:0 0 0 .8cqw var(--acc)' : 'opacity:.85'}"><div style="font-size:3.2cqw;font-weight:900;margin-bottom:1.4cqw">${t} <span style="color:var(--mut)">${ids.length}</span></div><div class="chips">${ids.map(id => `<span class="chip" style="background:#ebe6ff">${avatar(pl(id))}${esc(pl(id).name)}</span>`).join('') || '<span style="color:var(--mut)">niemand</span>'}</div>${R.min === i ? `<div style="margin-top:1.4cqw;font-weight:800">+${nl(r.points)} punten!</div>` : ''}</div>`;
+      return `${head}<div style="position:absolute;left:5cqw;right:5cqw;top:8cqw"><h2 style="font-size:3.2cqw;margin-bottom:2.4cqw;text-align:center">${esc(it.q)}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:3cqw">${col(R.wel || [], '🙋 Ik wel', 0)}${col(R.nooit || [], '🙅 Ik nooit', 1)}</div></div>` }
     if (k === 'keuze') {
       const tot = Math.max(1, (R.dist || []).reduce((a, b) => a + b, 0));
-      return `${head}<div style="position:absolute;left:5cqw;right:5cqw;top:7.5cqw"><h2 style="font-size:3cqw;margin-bottom:2cqw;text-align:center">${esc(it.q)}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw">${it.a.map((a, i) => `<div class="qa ans-r" data-c="${i === it.c ? 1 : 0}" style="background:${ACOL[i]};font-size:2.6cqw"><span class="l">${'ABCD'[i]}</span>${esc(a)}<span class="cnt">${(R.dist || [])[i] || 0}</span></div>`).join('')}</div>
+      return `${head}<div style="position:absolute;left:5cqw;right:5cqw;top:7.5cqw"><h2 style="font-size:3cqw;margin-bottom:2cqw;text-align:center">${esc(it.q)}</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6cqw">${P.item.a.map((a, i) => `<div class="qa ans-r" data-c="${i === it.c ? 1 : 0}" style="background:${ACOL[i]};font-size:2.6cqw"><span class="l">${'ABCD'[i]}</span>${esc(a)}<span class="cnt">${(R.dist || [])[i] || 0}</span></div>`).join('')}</div>
       <div style="display:flex;gap:1.4cqw;justify-content:center;margin-top:2.4cqw">${(R.fast || []).map((x, i) => `<div class="chip rise" style="animation-delay:${1 + i * .25}s">${avatar(pl(x.pid))}${esc(pl(x.pid).name)} <b class="y">+${x.pts}</b></div>`).join('') || `<div class="sub">${tot > 1 || (R.dist || []).some(Boolean) ? 'Niemand had het goed!' : 'Niemand heeft geantwoord.'}</div>`}</div></div>${bubble}`;
     }
     if (k === 'getal') return `${head}<div style="position:absolute;left:5cqw;right:5cqw;top:8cqw;display:grid;grid-template-columns:1fr 1.1fr;gap:4cqw;align-items:center"><div style="text-align:center"><div class="sub">${esc(it.q)}</div><div class="pop y" style="font-size:12cqw;font-weight:900;line-height:1;margin-top:1cqw">${esc(nl(it.n))}</div></div>
@@ -205,11 +220,16 @@ const S = {
       <div style="text-align:center"><div class="sub" style="margin-bottom:2cqw">${esc(it.q)}</div><div style="display:flex;justify-content:center;gap:2cqw">${top.map(p => `<div class="pop"><span class="av" style="width:${top.length > 1 ? 13 : 20}cqw;height:${top.length > 1 ? 13 : 20}cqw;font-size:${top.length > 1 ? 6 : 10}cqw;background:${esc(p.color)}">${esc(p.name.charAt(0).toUpperCase())}</span><div class="t-m y" style="margin-top:1cqw">${esc(p.name)}</div></div>`).join('') || '<div class="t-m">Geen stemmen</div>'}</div></div>
       <div style="display:grid;gap:1cqw">${(R.tally || []).slice(0, 7).map((x, i) => `<div class="sr rise" style="grid-template-columns:4.2cqw 12cqw 1fr 4cqw;animation-delay:${.4 + i * .12}s">${avatar(pl(x.pid))}<span>${esc(pl(x.pid).name)}</span><span class="bar"><b data-w="${Math.round(x.n / tot * 100)}"></b></span><b>${x.n}</b></div>`).join('')}</div></div>`;
   },
+  buzzer: st => { const r = Q.rounds[st.r], it = r.items[st.i];
+    return `${hd(esc(r.title), `Vraag ${st.i + 1}/${r.items.length}`)}<div style="position:absolute;left:5cqw;right:5cqw;top:9cqw;text-align:center"><h2 style="font-size:${it.q.length > 70 ? 3.4 : 4.4}cqw;line-height:1.1">${esc(it.q)}</h2></div>
+    <div class="center" style="top:16cqw" id="bz"></div><div class="foot">${momo(6.5)}<span class="bub" style="font-size:1.6cqw">Druk op je buzzer en zeg het hardop!</span><span style="margin-left:auto"></span>${timerHTML()}</div>` },
   mini: st => {
     const it = itemOf(), g = MINIGAMES[it.game], r = Q.rounds[st.r];
     let body = '';
     if (it.game === 'shake') body = `<div id="btl" style="position:absolute;left:5cqw;right:5cqw;top:15cqw;bottom:9cqw;display:grid;grid-template-columns:repeat(${Math.max(1, players().length)},minmax(0,9cqw));justify-content:center;gap:2cqw;align-items:end">${players().map((p, i) => `<div style="display:grid;grid-template-rows:1fr auto;justify-items:center;height:100%;gap:.6cqw;font-size:1.5cqw;font-weight:700"><svg viewBox="0 0 40 120" preserveAspectRatio="xMidYMax meet" style="width:100%;height:100%;overflow:visible"><clipPath id="bc${i}"><path d="M16 4h8v22c0 6 10 10 10 20v64a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6V46c0-10 10-14 10-20z"/></clipPath><rect class="lv" data-p="${esc(p.id)}" x="0" y="118" width="40" height="120" fill="${esc(p.color)}" clip-path="url(#bc${i})" style="transition:y .35s"/><use href="#bottle"/><text class="pop-t" data-p="${esc(p.id)}" x="20" y="0" text-anchor="middle" font-size="14" font-weight="900" fill="#fff" opacity="0">KNAL!</text></svg><span style="max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span></div>`).join('')}</div>`;
-    if (it.game === 'tik') body = `<div style="position:absolute;left:6cqw;right:6cqw;top:15cqw;bottom:9cqw;display:grid;gap:.8cqw;align-content:center">${players().slice(0, 12).map(p => `<div style="display:grid;grid-template-columns:4cqw 12cqw 1fr 6cqw;gap:1cqw;align-items:center;font-size:1.7cqw;font-weight:700">${avatar(p)}<span>${esc(p.name)}</span><span class="bar" style="height:2cqw"><b class="tk" data-p="${esc(p.id)}" style="background:${esc(p.color)};transition:width .3s"></b></span><b class="tkn" data-p="${esc(p.id)}">0</b></div>`).join('')}</div>`;
+    const cat = g.cat;
+    if (it.game !== 'shake' && (cat === 'cnt' || cat === 'prog')) body = `<div style="position:absolute;left:6cqw;right:6cqw;top:15cqw;bottom:9cqw;display:grid;gap:.8cqw;align-content:center">${players().slice(0, 12).map(p => `<div style="display:grid;grid-template-columns:4cqw 12cqw 1fr 6cqw;gap:1cqw;align-items:center;font-size:1.7cqw;font-weight:700">${avatar(p)}<span>${esc(p.name)}</span><span class="bar" style="height:2cqw"><b class="tk" data-p="${esc(p.id)}" style="background:${esc(p.color)};transition:width .3s"></b></span><b class="tkn" data-p="${esc(p.id)}">0</b></div>`).join('')}</div>`;
+    if (cat === 'hold' || it.game === 'stopklok' || it.game === 'onthoud') body = `<div id="seq" style="position:absolute;left:0;right:0;top:17cqw;display:flex;gap:2cqw;justify-content:center;z-index:3"></div>${it.game === 'stopklok' ? '<div class="center" style="z-index:2"><div><div class="sub">Stop op precies</div><div class="y" style="font-size:16cqw;font-weight:900;line-height:1">10,00</div></div></div>' : ''}${cat === 'hold' ? '<div class="center" style="z-index:2"><div style="font-size:14cqw">👆</div></div>' : ''}<div id="rlist" style="position:absolute;left:4cqw;right:4cqw;bottom:4cqw;display:flex;flex-wrap:wrap;gap:1cqw;justify-content:center;z-index:3"></div>`;
     if (it.game === 'reactie') body = `<div class="react" id="react"></div><div id="rlist" style="position:absolute;left:0;right:0;bottom:4cqw;display:flex;flex-wrap:wrap;gap:1cqw;justify-content:center;z-index:3"></div>`;
     return `${it.game === 'reactie' ? '' : hd(esc(r.title), it.game !== 'reactie' ? 'nog <b id="mt">–</b> s' : '')}${body}<div class="center" id="mtop" style="align-items:start;padding-top:7.5cqw;pointer-events:none;z-index:4"><div><h2 class="t-m">${esc(g.label)}</h2><div class="sub" id="mhint">${esc(g.uitleg)}</div></div></div>
       <div class="center" id="cdw" style="z-index:5"><div class="big tick" id="cd">3</div></div>`;
@@ -290,7 +310,17 @@ const ENTER = {
   }
 };
 let lastPhase = null;
+let lastBuzz = null;
 const UPD = {
+  buzzer(el) {
+    const B = P.buzz || {}, z = $('#bz', el); if (!z) return;
+    const sig = [B.cur, B.winner, (B.order || []).length, (B.fout || []).length].join('|'); if (z._sig === sig) return; z._sig = sig;
+    const q = (B.order || []).filter(id => id !== B.cur && !(B.fout || []).includes(id) && id !== B.winner);
+    if (B.winner) { const w = pl(B.winner); z.innerHTML = `<div class="pop"><span class="av" style="width:16cqw;height:16cqw;font-size:8cqw;background:${esc(w.color)}">${esc(w.name.charAt(0).toUpperCase())}</span><h2 class="t-m y" style="margin-top:1cqw">${esc(w.name)} heeft hem!</h2></div>`; confetti(80); flash() }
+    else if (B.cur) { const c = pl(B.cur); z.innerHTML = `<div class="pop"><span class="av shake" style="width:16cqw;height:16cqw;font-size:8cqw;background:${esc(c.color)}">${esc(c.name.charAt(0).toUpperCase())}</span><h2 class="t-m" style="margin-top:1cqw">${esc(c.name)} mag antwoorden!</h2><div class="chips" style="justify-content:center;margin-top:1.4cqw">${q.map(id => `<span class="chip">${avatar(pl(id))}${esc(pl(id).name)}</span>`).join('')}</div></div>`; if (lastBuzz !== B.cur) flash() }
+    else z.innerHTML = `<div class="sub blink" style="font-size:3cqw">Wie drukt als eerste?</div>`;
+    lastBuzz = B.cur;
+  },
   mini(el) {
     const M = P.mini || {}, res = M.res || {};
     const mt = $('#mt', el); if (mt) mt.textContent = M.phase === 'go' && endAt ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : '–';
@@ -300,7 +330,20 @@ const UPD = {
       lastPhase = M.phase;
     }
     if (M.game === 'shake') $$('.lv', el).forEach(r => { const x = res[r.dataset.p] || {}; const v = x.done != null ? 100 : (x.prog || 0); r.setAttribute('y', 118 - v / 100 * 114); const t = el.querySelector(`.pop-t[data-p="${CSS.escape(r.dataset.p)}"]`); if (t && x.done != null && t.getAttribute('opacity') === '0') { t.setAttribute('opacity', '1'); confetti(20) } });
-    if (M.game === 'tik') { const mx = Math.max(10, ...Object.values(res).map(x => x.n || 0)); $$('.tk', el).forEach(b => { const n = (res[b.dataset.p] || {}).n || 0; b.style.width = n / mx * 100 + '%' }); $$('.tkn', el).forEach(b => b.textContent = (res[b.dataset.p] || {}).n || 0) }
+    const cat = (MINIGAMES[M.game] || {}).cat;
+    if (cat === 'cnt') { const mx = Math.max(10, ...Object.values(res).map(x => x.n || 0)); $$('.tk', el).forEach(b => { const n = (res[b.dataset.p] || {}).n || 0; b.style.width = n / mx * 100 + '%' }); $$('.tkn', el).forEach(b => b.textContent = (res[b.dataset.p] || {}).n || 0) }
+    if (cat === 'prog' && M.game !== 'shake') { $$('.tk', el).forEach(b => { const x = res[b.dataset.p] || {}; b.style.width = (x.done != null ? 100 : x.prog || 0) + '%' }); $$('.tkn', el).forEach(b => { const x = res[b.dataset.p] || {}; b.textContent = x.done != null ? '✨' : Math.round(x.prog || 0) + '%' }) }
+    if (M.game === 'onthoud') {
+      const sq = $('#seq', el);
+      if (sq && M.phase === 'toon' && M.seq && !sq._shown) { sq._shown = 1; $('#mtop', el).hidden = true; M.seq.forEach((c, i) => later(() => { sq.innerHTML = `<div class="pop" style="width:24cqw;height:24cqw;border-radius:4cqw;background:${SEQCOL[c]};box-shadow:0 0 6cqw ${SEQCOL[c]}"></div>`; Snd.tone([523, 659, 784, 988][c], .35, 'triangle', .14) }, 300 + i * 900)); later(() => { sq.innerHTML = '<div class="pop t-m">Nu jullie!</div>' }, 300 + M.seq.length * 900) }
+      if (sq && M.phase === 'go' && !sq._go) { sq._go = 1; $('#mtop', el).hidden = false; sq.innerHTML = '' }
+      if (sq && M.phase === 'eind' && M.seq) sq.innerHTML = M.seq.map(c => `<div style="width:8cqw;height:8cqw;border-radius:2cqw;background:${SEQCOL[c]}"></div>`).join('');
+    }
+    if (M.game === 'stopklok' || M.game === 'onthoud' || cat === 'hold') {
+      const L = $('#rlist', el), done = M.phase === 'eind';
+      const txt = x => M.game === 'stopklok' ? (done ? (x.ms === 0 ? 'precies!' : '±' + (x.ms / 1000).toFixed(2).replace('.', ',') + ' s') : 'gestopt ✔') : M.game === 'onthoud' ? (x.vals ? 'fout ✘' : (x.ms / 1000).toFixed(1).replace('.', ',') + ' s') : x.held != null ? (x.held / 1000).toFixed(1).replace('.', ',') + ' s' : x.holding ? 'houdt vast 👆' : '';
+      if (L) L.innerHTML = Object.entries(res).filter(([, x]) => x.ms != null || x.vals || x.held != null || x.holding).map(([pid, x]) => `<span class="chip">${avatar(pl(pid))}${esc(pl(pid).name)} <b>${txt(x)}</b></span>`).join('');
+    }
     if (M.game === 'reactie') {
       const r = $('#react', el); if (r) { r.className = 'react ' + (M.phase === 'wacht' ? 'wacht' : M.phase === 'go' ? 'go' : ''); r.textContent = M.phase === 'wacht' ? 'Wacht…' : M.phase === 'go' ? 'NU!' : M.phase === 'eind' ? '' : '' }
       const top = $('#mtop', el); if (top) top.hidden = M.phase === 'wacht' || M.phase === 'go';

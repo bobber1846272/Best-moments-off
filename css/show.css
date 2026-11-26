@@ -122,3 +122,6 @@ body{color:#fff}
 .fsb{position:fixed;right:14px;bottom:14px;z-index:40;width:44px;height:44px;border-radius:50%;border:0;background:#ffffff22;color:#fff;font-size:22px;cursor:pointer;opacity:0;transition:opacity .3s}
 body:hover .fsb{opacity:1}
 .preview .fsb,.preview .startov,.preview .conn{display:none!important}
+.zoomfoto{animation:zoomuit var(--zt,20s) cubic-bezier(.3,0,.6,1) both;transform-origin:50% 40%}
+@keyframes zoomuit{from{transform:scale(6)}to{transform:scale(1)}}
+.media:has(.zoomfoto){overflow:hidden}

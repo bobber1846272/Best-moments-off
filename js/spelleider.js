@@ -13,7 +13,7 @@ const miniTimers = [];
 const now = () => Date.now();
 const gkey = () => 'bmo-game-' + qid;
 function saveG() { try { localStorage.setItem(gkey(), JSON.stringify(G)) } catch (e) { } }
-function newGame(room) { return { room: room || randomRoom(), bidx: 0, step: 0, players: {}, resp: {}, scored: {}, reveal: {}, adj: {}, drawers: {}, drawn: [], mini: {}, locked: {}, kicked: [], stepStart: now(), timerEnd: null } }
+function newGame(room) { return { room: room || randomRoom(), bidx: 0, step: 0, players: {}, resp: {}, scored: {}, reveal: {}, adj: {}, drawers: {}, drawn: [], mini: {}, buzz: {}, perm: {}, locked: {}, kicked: [], stepStart: now(), timerEnd: null } }
 
 async function init() {
   Q = qid && await DB.get('quizzes', qid);
@@ -25,7 +25,7 @@ async function init() {
   $('#qname').textContent = Q.name;
   try { G = JSON.parse(localStorage.getItem(gkey())) } catch (e) { G = null }
   if (!G || !G.room) G = newGame();
-  G.step = clamp(G.step || 0, 0, STEPS.length - 1);
+  G.step = clamp(G.step || 0, 0, STEPS.length - 1); G.buzz = G.buzz || {}; G.perm = G.perm || {};
   $('#pvf').src = 'show.html?preview=1&id=' + encodeURIComponent(qid);
   fitPreview(); addEventListener('resize', fitPreview);
   drawAll();
@@ -90,14 +90,26 @@ function onMsg(topic, buf) {
     let v = m.v;
     const it = item(st);
     if (st.t === 'stemmen') { v = Number(v); const mo = Q.finale.moments[v]; if (!mo) return; if (norm(mo.star) && norm(mo.star) === norm(P.name)) { send(m.pid, { ack: key, err: 'Niet op je eigen moment stemmen!' }); return } }
-    else if (round(st).type === 'wie') { if (!G.players[v]) return }
-    else if (it.kind === 'getal') { v = Number(String(v).replace(',', '.')); if (!isFinite(v)) return }
-    else { v = Number(v); if (!(v >= 0 && v < it.a.length)) return }
+    else {
+      const k = itemKind(round(st), it);
+      if (k === 'wie') { if (!G.players[v]) return }
+      else if (k === 'getal') { v = Number(String(v).replace(',', '.')); if (!isFinite(v)) return }
+      else if (k === 'open') { v = String(v || '').trim().slice(0, 60); if (!v) return }
+      else if (k === 'volgorde') { if (!Array.isArray(v) || v.length !== it.a.length) return; v = v.map(Number); if (new Set(v).size !== v.length || v.some(x => !(x >= 0 && x < it.a.length))) return }
+      else { v = Number(v); if (!(v >= 0 && v < itemAnswers(round(st), it).length)) return }
+    }
     R[m.pid] = { v, ms };
     send(m.pid, { ack: key });
     fx('tick'); changed();
     if (Object.keys(R).length >= onlinePlayers().length && onlinePlayers().length) lockNow();
     return;
+  }
+  if (st.t === 'buzzer') {
+    const B = (G.buzz[key] = G.buzz[key] || { order: [], fout: [], winner: null });
+    if (m.type !== 'buzz' || G.locked[key] || B.winner || B.order.includes(m.pid)) return;
+    B.order.push(m.pid); send(m.pid, { ack: key });
+    if (buzzCur(B) === m.pid) fx('buzz'); else fx('tick');
+    changed(); return;
   }
   if (st.t === 'teken') {
     if (G.locked[key] || m.pid === G.drawers[key] || (R[m.pid] && R[m.pid].ok)) return;
@@ -107,14 +119,21 @@ function onMsg(topic, buf) {
     return;
   }
   if (st.t === 'mini') {
-    const M = G.mini[key]; if (!M || M.phase !== 'go' && !(M.game === 'reactie' && M.phase === 'wacht')) return;
+    const M = G.mini[key]; if (!M) return;
+    const cat = MINIGAMES[M.game].cat;
+    const okPhase = M.phase === 'go' || (M.game === 'reactie' && M.phase === 'wacht') || (cat === 'hold' && M.phase === 'eind' && m.held != null);
+    if (!okPhase) return;
     const r = (M.res[m.pid] = M.res[m.pid] || {});
-    if (M.game === 'shake') { if (r.done) return; r.prog = clamp(Number(m.prog) || 0, 0, 100); if (r.prog >= 100) { r.done = now() - M.goAt; fx('knal'); if (!M.first) { M.first = m.pid } } }
-    if (M.game === 'tik') { r.n = Math.max(r.n || 0, clamp(Math.floor(Number(m.n) || 0), 0, 400)) }
+    if (cat === 'prog') { if (r.done != null) return; r.prog = clamp(Number(m.prog) || 0, 0, 100); if (r.prog >= 100) { r.done = now() - M.goAt; fx('knal') } }
+    if (cat === 'cnt') { r.n = clamp(Math.floor(Number(m.n) || 0), 0, 999) }
     if (M.game === 'reactie') { if (r.ms != null || r.vals) return; if (m.vals || M.phase === 'wacht') { r.vals = true } else { r.ms = clamp(Number(m.ms) || 9999, 60, 9999) } }
+    if (M.game === 'stopklok') { if (r.ms != null) return; r.ms = clamp(Math.round(Number(m.ms)), 0, 99999); if (!isFinite(r.ms)) r.ms = 99999 }
+    if (M.game === 'onthoud') { if (r.ms != null || r.vals) return; if (m.fail) r.vals = true; else r.ms = clamp(Math.round(Number(m.ms)) || 99999, 100, 99999) }
+    if (cat === 'hold') { if (r.held != null) return; if (m.start) r.holding = 1; if (m.held != null) { r.held = clamp(Math.round(Number(m.held)) || 0, 0, 600000); r.holding = 0 } }
     changedSoft();
-    if (M.game === 'reactie') { const on = onlinePlayers(); if (on.length && on.every(p => M.res[p.id] && (M.res[p.id].ms != null || M.res[p.id].vals))) endMini() }
-    if (M.game === 'shake') { const on = onlinePlayers(); if (on.length && on.every(p => M.res[p.id] && M.res[p.id].done)) endMini() }
+    const on = onlinePlayers(); if (!on.length) return;
+    const fin = x => x && (cat === 'prog' ? x.done != null : cat === 'ms' ? (x.ms != null || x.vals) : cat === 'hold' ? x.held != null : false);
+    if (cat !== 'cnt' && on.every(p => fin(M.res[p.id]))) endMini();
   }
 }
 function onDraw(m) {
@@ -128,6 +147,7 @@ function onDraw(m) {
 /* ---------- hulpjes ---------- */
 const round = st => st.r != null ? Q.rounds[st.r] : null;
 const item = st => st.r != null && st.i != null ? Q.rounds[st.r].items[st.i] : null;
+const buzzCur = B => B.order.find(p => !B.fout.includes(p)) || null;
 const onlinePlayers = () => Object.values(G.players).filter(p => now() - (p.seen || 0) < 30000);
 function score(pid) { let s = G.adj[pid] || 0; for (const k in G.scored) s += (G.scored[k][pid] || 0); return s }
 const playersPub = () => Object.values(G.players).sort((a, b) => a.joined - b.joined).map(p => ({ id: p.id, name: p.name, color: p.color, score: score(p.id), on: now() - (p.seen || 0) < 30000 ? 1 : 0 }));
@@ -143,30 +163,56 @@ function rankPts(list, max) { // list al gesorteerd, beste eerst; [{pid, val}]
 function compute(st) {
   const key = st.key, R = G.resp[key] || {}, r = round(st), it = item(st), max = Number(r?.points) || 1000;
   const pts = {}, res = {}; let reveal = {};
-  if (st.t === 'uitslag' && r.type === 'wie') {
+  const K = r && it ? itemKind(r, it) : null, T = (Number(it && it.t) || 20) * 1000;
+  const speed = x => clamp(1 - x.ms / T, 0, 1);
+  const fastest = () => Object.entries(pts).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([pid, p]) => ({ pid, pts: p }));
+  if (st.t === 'uitslag' && K === 'buzzer') {
+    const B = G.buzz[key] || { order: [], fout: [] };
+    if (B.winner) { pts[B.winner] = max; res[B.winner] = { ok: true, pts: max } }
+    B.fout.forEach(pid => res[pid] = { ok: false, pts: 0 });
+    reveal = { ans: it.ans || '', winner: B.winner || null };
+  } else if (st.t === 'uitslag' && K === 'open') {
+    const acc = acceptList(it);
+    for (const [pid, x] of Object.entries(R)) { const ok = acc.some(a => guessOk(x.v, a)); pts[pid] = ok ? r10(max * (.5 + .5 * speed(x))) : 0; res[pid] = { ok, pts: pts[pid], v: x.v } }
+    reveal = { ans: acc[0] || '', fast: fastest(), wrong: Object.entries(R).filter(([pid]) => !res[pid].ok).slice(0, 6).map(([pid, x]) => ({ pid, v: x.v })) };
+  } else if (st.t === 'uitslag' && K === 'volgorde') {
+    const n = it.a.length;
+    for (const [pid, x] of Object.entries(R)) { const pos = x.v.filter((v, i) => v === i).length; const ok = pos === n; pts[pid] = ok ? r10(max * (.5 + .5 * speed(x))) : r10(max * .4 * pos / n); res[pid] = { ok, pts: pts[pid], pos } }
+    reveal = { fast: fastest(), perfect: Object.values(res).filter(x => x.ok).length };
+  } else if (st.t === 'uitslag' && K === 'nooit') {
+    const wel = Object.keys(R).filter(pid => R[pid].v === 0), nooit = Object.keys(R).filter(pid => R[pid].v === 1);
+    let win = []; if (wel.length && nooit.length) win = wel.length < nooit.length ? wel : nooit.length < wel.length ? nooit : [];
+    const half = wel.length && wel.length === nooit.length;
+    for (const pid of Object.keys(R)) { pts[pid] = win.includes(pid) ? max : half ? r10(max / 2) : 0; res[pid] = { ok: pts[pid] > 0, pts: pts[pid], v: R[pid].v } }
+    reveal = { wel, nooit, min: win.length ? (win === wel ? 0 : 1) : -1 };
+  } else if (st.t === 'uitslag' && r.type === 'wie') {
     const tally = {}; Object.values(R).forEach(x => tally[x.v] = (tally[x.v] || 0) + 1);
     const best = Math.max(0, ...Object.values(tally));
     const top = Object.keys(tally).filter(k => tally[k] === best && best > 0);
     for (const [pid, x] of Object.entries(R)) { const ok = top.includes(x.v); pts[pid] = ok ? max : 0; res[pid] = { ok, pts: pts[pid] } }
     reveal = { tally: Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([pid, n]) => ({ pid, n })), top: top.map(k => G.players[k]?.name || '?'), topIds: top };
-  } else if (st.t === 'uitslag' && it.kind === 'getal') {
+  } else if (st.t === 'uitslag' && K === 'getal') {
     const list = Object.entries(R).map(([pid, x]) => ({ pid, val: Math.abs(x.v - it.n), v: x.v })).sort((a, b) => a.val - b.val);
     Object.assign(pts, rankPts(list, max));
     list.forEach(x => res[x.pid] = { ok: pts[x.pid] >= max * .3, pts: pts[x.pid], v: x.v });
     reveal = { n: it.n, rank: list.slice(0, 5).map(x => ({ pid: x.pid, v: x.v, pts: pts[x.pid] })) };
   } else if (st.t === 'uitslag') {
-    const T = (Number(it.t) || 20) * 1000, dist = it.a.map(() => 0);
-    for (const [pid, x] of Object.entries(R)) { dist[x.v]++; const ok = x.v === it.c; pts[pid] = ok ? r10(max * (.5 + .5 * clamp(1 - x.ms / T, 0, 1))) : 0; res[pid] = { ok, pts: pts[pid] } }
-    reveal = { c: it.c, dist, fast: Object.entries(pts).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([pid, p]) => ({ pid, pts: p })) };
+    const dist = itemAnswers(r, it).map(() => 0);
+    for (const [pid, x] of Object.entries(R)) { dist[x.v]++; const ok = x.v === it.c; pts[pid] = ok ? r10(max * (.5 + .5 * speed(x))) : 0; res[pid] = { ok, pts: pts[pid] } }
+    reveal = { c: it.c, dist, fast: fastest() };
   } else if (st.t === 'mini-uitslag') {
-    const M = G.mini[key] || { res: {}, game: it.game }; let list = [];
-    if (M.game === 'shake') list = Object.entries(M.res).map(([pid, x]) => ({ pid, val: x.done != null ? x.done : 1e6 + (100 - (x.prog || 0)) * 1000 })).sort((a, b) => a.val - b.val);
-    if (M.game === 'tik') list = Object.entries(M.res).filter(([, x]) => x.n > 0).map(([pid, x]) => ({ pid, val: -x.n })).sort((a, b) => a.val - b.val);
-    if (M.game === 'reactie') list = Object.entries(M.res).filter(([, x]) => x.ms != null).map(([pid, x]) => ({ pid, val: x.ms })).sort((a, b) => a.val - b.val);
+    const M = G.mini[key] || { res: {}, game: it.game }; let list = []; const cat = MINIGAMES[M.game].cat;
+    const E = Object.entries(M.res);
+    if (cat === 'prog') list = E.filter(([, x]) => x.done != null || x.prog > 0).map(([pid, x]) => ({ pid, val: x.done != null ? x.done : 1e6 + (100 - (x.prog || 0)) * 1000 }));
+    if (cat === 'cnt') list = E.filter(([, x]) => x.n > 0).map(([pid, x]) => ({ pid, val: -x.n }));
+    if (cat === 'ms') list = E.filter(([, x]) => x.ms != null).map(([pid, x]) => ({ pid, val: x.ms }));
+    if (cat === 'hold') list = E.filter(([, x]) => x.held != null).map(([pid, x]) => ({ pid, val: -x.held }));
+    list.sort((a, b) => a.val - b.val);
     Object.assign(pts, rankPts(list, max));
     list.forEach((x, i) => res[x.pid] = { ok: i < 3, pts: pts[x.pid], place: i + 1 });
     Object.entries(M.res).forEach(([pid, x]) => { if (x.vals) res[pid] = { ok: false, pts: 0, vals: true } });
-    const fmt = x => M.game === 'shake' ? (x.val < 1e6 ? (x.val / 1000).toFixed(1).replace('.', ',') + ' s' : Math.round(100 - (x.val - 1e6) / 1000) + '%') : M.game === 'tik' ? (-x.val) + ' tikken' : x.val + ' ms';
+    const sec = (v, d = 1) => (v / 1000).toFixed(d).replace('.', ',') + ' s';
+    const fmt = x => cat === 'prog' ? (x.val < 1e6 ? sec(x.val) : Math.round(100 - (x.val - 1e6) / 1000) + '%') : cat === 'cnt' ? (-x.val) + ' ' + MINIGAMES[M.game].unit : cat === 'hold' ? sec(-x.val) : M.game === 'stopklok' ? (x.val === 0 ? 'precies!' : sec(x.val, 2) + ' ernaast') : M.game === 'onthoud' ? sec(x.val) : x.val + ' ms';
     reveal = { game: M.game, rank: list.slice(0, 8).map(x => ({ pid: x.pid, name: G.players[x.pid]?.name, txt: fmt(x), pts: pts[x.pid] })) };
   } else if (st.t === 'teken-uitslag') {
     const T = (Number(it.t) || 60) * 1000; let n = 0;
@@ -192,10 +238,11 @@ function go(i) {
   const prevKey = STEPS[G.step].key;
   G.step = i; G.stepStart = now(); G.timerEnd = null; feed = [];
   const st = STEPS[i], it = item(st);
-  if (st.t === 'vraag' || st.t === 'stemmen' || st.t === 'teken') {
-    G.locked[st.key] = false;
+  if (st.t === 'vraag' || st.t === 'stemmen' || st.t === 'teken' || st.t === 'buzzer') {
+    if (!(st.t === 'buzzer' && G.buzz[st.key] && G.buzz[st.key].winner)) G.locked[st.key] = false;
     const secs = st.t === 'stemmen' ? Number(Q.finale.voteTime) || 30 : Number(it.t) || 20;
     G.timerEnd = now() + secs * 1000 + (st.t === 'vraag' ? 1500 : 0);
+    if (st.t === 'vraag' && itemKind(round(st), it) === 'volgorde' && !G.perm[st.key]) { const a = it.a.map((_, i) => i); do { a.sort(() => Math.random() - .5) } while (a.length > 1 && a.every((v, i) => v === i)); G.perm[st.key] = a }
     if (st.t === 'teken') { if (!G.drawers[st.key] || !G.players[G.drawers[st.key]]) pickDrawer(st); strokes[st.key] = []; delete G.resp[st.key] }
   }
   if (st.t === 'mini') startMini(st);
@@ -214,11 +261,17 @@ function startMini(st) {
   const it = item(st), key = st.key;
   const M = G.mini[key] = { game: it.game, phase: 'klaar', res: {}, goAt: null };
   delete G.resp[key];
-  if (it.game === 'reactie') {
+  const secs = Number(it.t) || MINIGAMES[it.game].t || 15;
+  if (it.game === 'onthoud') {
+    M.seq = Array.from({ length: 5 }, () => Math.floor(Math.random() * 4));
+    const showMs = M.seq.length * 900 + 800;
+    miniTimers.push(setTimeout(() => { M.phase = 'toon'; changed() }, 3000));
+    miniTimers.push(setTimeout(() => { M.phase = 'go'; M.goAt = now(); G.timerEnd = now() + secs * 1000; changed() }, 3000 + showMs));
+  } else if (it.game === 'reactie') {
     miniTimers.push(setTimeout(() => { M.phase = 'wacht'; changed() }, 3000));
     miniTimers.push(setTimeout(() => { if (M.phase !== 'wacht') return; M.phase = 'go'; M.goAt = now(); fx('flits'); changed(); miniTimers.push(setTimeout(endMini, 5000)) }, 3000 + 2500 + Math.random() * 3500));
   } else {
-    miniTimers.push(setTimeout(() => { M.phase = 'go'; M.goAt = now(); G.timerEnd = now() + (Number(it.t) || 10) * 1000; changed() }, 3000));
+    miniTimers.push(setTimeout(() => { M.phase = 'go'; M.goAt = now(); G.timerEnd = now() + secs * 1000; changed() }, 3000));
   }
 }
 function endMini() { const st = STEPS[G.step]; const M = G.mini[st.key]; if (!M || M.phase === 'eind') return; M.phase = 'eind'; G.timerEnd = null; fx('tijd'); changed(); }
@@ -237,13 +290,20 @@ function pubState() {
   const st = STEPS[G.step], r = round(st), it = item(st);
   const P = { v: 1, qid, room: G.room, b: G.bidx, theme: Q.show.theme, n: G.step, total: STEPS.length, t: st.t, key: st.key || null, name: Q.name, year: Q.year, players: playersPub(), left: leftSec(), locked: !!(st.key && G.locked[st.key]), at: now() };
   if (r) P.round = { nr: st.r + 1, of: Q.rounds.length, title: r.title, type: r.type, points: r.points };
-  const kind = r && r.type === 'wie' ? 'wie' : (it && it.kind === 'getal' ? 'getal' : 'keuze');
-  if (st.t === 'vraag') { P.item = { q: it.q, t: it.t, kind }; if (kind === 'keuze') P.item.a = it.a; if (it.media) { P.item.media = 1 } }
+  const kind = r && it ? itemKind(r, it) : null;
+  if (st.t === 'vraag') {
+    P.item = { q: it.q, t: it.t, kind };
+    if (kind === 'keuze' || kind === 'nooit') P.item.a = itemAnswers(r, it);
+    if (kind === 'volgorde') { const pm = G.perm[st.key] || it.a.map((_, i) => i); P.item.a = pm.map(i => it.a[i]); P.item.perm = pm }
+    if (kind === 'open' && it.hint) P.item.hint = it.hint;
+    if (it.media) P.item.media = 1;
+  }
+  if (st.t === 'buzzer') { const B = G.buzz[st.key] || { order: [], fout: [], winner: null }; P.item = { q: it.q, t: it.t, kind }; P.buzz = { order: B.order, fout: B.fout, winner: B.winner, cur: B.winner ? null : buzzCur(B) } }
   if (st.t === 'vraag' || st.t === 'stemmen' || st.t === 'teken') P.answered = Object.keys(G.resp[st.key] || {}).filter(pid => st.t !== 'teken' || G.resp[st.key][pid].ok);
   if (st.t === 'teken') { P.drawer = G.drawers[st.key] || null; P.word = it.word; P.item = { t: it.t } }
-  if (st.t === 'mini' || st.t === 'mini-uitslag') { const M = G.mini[st.key] || { game: it.game, phase: 'eind', res: {} }; P.mini = { game: it.game, phase: M.phase, res: M.res }; }
+  if (st.t === 'mini' || st.t === 'mini-uitslag') { const M = G.mini[st.key] || { game: it.game, phase: 'eind', res: {} }; P.mini = { game: it.game, phase: M.phase, res: M.res }; if (M.seq && M.phase !== 'klaar') P.mini.seq = M.seq }
   if (['uitslag', 'mini-uitslag', 'teken-uitslag', 'winnaar'].includes(st.t)) P.reveal = G.reveal[st.key] || null;
-  if (st.t === 'uitslag') { P.item = { q: it.q, kind }; if (kind === 'keuze') P.item.a = it.a; if (kind === 'getal') P.item.n = it.n }
+  if (st.t === 'uitslag') { P.item = { q: it.q, kind }; if (kind === 'keuze' || kind === 'nooit' || kind === 'volgorde') P.item.a = itemAnswers(r, it); if (kind === 'getal') P.item.n = it.n }
   if (['finale', 'moment', 'stemmen', 'envelop', 'winnaar'].includes(st.t)) { P.finale = { title: Q.finale.title, moments: Q.finale.moments.map(m => ({ title: m.title, star: m.star })) }; if (st.t === 'moment') P.mi = st.i }
   if (st.t === 'teken-uitslag') P.word = it.word;
   return P;
@@ -283,18 +343,31 @@ function drawNow() {
     else ctl.push('<button class="btn sm" data-c="lock">⏹ Stop de tijd</button>', '<button class="btn sm" data-c="plus">+10 seconden</button>');
     if (G.locked[key]) ctl.push('<button class="btn sm" data-c="reopen">Opnieuw openen</button>');
   }
+  if (st.t === 'buzzer') {
+    const B = G.buzz[key] || { order: [], fout: [] }, c = B.winner ? null : buzzCur(B);
+    info.push(`<span class="tag" style="background:#fff4c4">Antwoord: <b>${esc(it.ans || '?')}</b></span>`, `<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`);
+    if (B.winner) info.push(`<span class="tag" style="background:#d9f7e6">✔ ${esc(G.players[B.winner]?.name || '?')} had het goed</span>`);
+    else if (c) { info.push(`<span class="tag" style="background:var(--p2)">🔔 ${esc(G.players[c]?.name || '?')} mag antwoorden</span>`); ctl.push('<button class="btn sm" style="background:#c4f06a" data-c="bgoed">✔ Goed</button>', '<button class="btn sm danger" data-c="bfout">✘ Fout, volgende</button>') }
+    else info.push('<span class="tag">Wachten op een buzzer…</span>');
+    if (B.order.length || B.winner) ctl.push('<button class="btn sm" data-c="breset">Buzzers opnieuw</button>');
+  }
   if (st.t === 'teken') { const d = G.players[G.drawers[key]]; info.push(`<span class="tag" style="background:var(--p4)">✏️ Tekenaar: ${esc(d ? d.name : 'niemand online')}</span>`, `<span class="tag">Woord: <b>${esc(it.word)}</b></span>`); ctl.push('<button class="btn sm" data-c="drawer">Andere tekenaar</button>') }
   if (st.t === 'mini') { const M = G.mini[key]; info.push(`<span class="tag">${esc(MINIGAMES[it.game].label)}: ${{ klaar: 'aftellen…', wacht: 'wachten op groen…', go: 'bezig!', eind: 'klaar' }[M?.phase] || ''}</span>`); if (M && M.phase === 'go' && G.timerEnd) info.push(`<span class="tag">⏱ <b id="ttime">${leftSec() ?? '–'}</b> s</span>`); if (M && M.phase !== 'eind') ctl.push('<button class="btn sm" data-c="lock">⏹ Stop het spel</button>'); ctl.push('<button class="btn sm" data-c="restart">Opnieuw beginnen</button>') }
   if ((st.t === 'vraag' && r.type === 'hit') || st.t === 'moment' || (st.t === 'vraag' && it.media)) ctl.push('<button class="btn sm" data-c="m-play">▶ Afspelen</button>', '<button class="btn sm" data-c="m-pause">⏸ Pauze</button>', '<button class="btn sm" data-c="m-restart">⏮ Opnieuw</button>');
-  if (st.t === 'vraag' && it.kind === 'keuze' && r.type !== 'wie') info.push(`<span class="tag" style="background:#fff4c4">Goed: ${'ABCD'[it.c]} · ${esc(it.a[it.c])}</span>`);
-  if (st.t === 'vraag' && it.kind === 'getal') info.push(`<span class="tag" style="background:#fff4c4">Goed: ${esc(it.n)}</span>`);
+  const K = r && it ? itemKind(r, it) : null;
+  if (st.t === 'vraag' && K === 'keuze') info.push(`<span class="tag" style="background:#fff4c4">Goed: ${'ABCD'[it.c]} · ${esc(itemAnswers(r, it)[it.c])}</span>`);
+  if (st.t === 'vraag' && K === 'getal') info.push(`<span class="tag" style="background:#fff4c4">Goed: ${esc(it.n)}</span>`);
+  if (st.t === 'vraag' && K === 'open') info.push(`<span class="tag" style="background:#fff4c4">Goed: ${esc(acceptList(it).join(' / '))}</span>`);
+  if (st.t === 'vraag' && K === 'volgorde') info.push(`<span class="tag" style="background:#fff4c4">Volgorde: ${esc(it.a.join(' → '))}</span>`);
   $('#ninfo').innerHTML = info.join(''); $('#nctl').innerHTML = ctl.join('');
   /* uitslag */
   const rv = G.reveal[key]; let h = '';
   const nm = pid => esc(G.players[pid]?.name || '?');
   if (st.t === 'uitslag' && rv) {
-    if (rv.dist) h = rv.dist.map((n, k) => `<div class="r"><b style="width:24px">${'ABCD'[k]}</b><span style="width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(it.a[k])}${k === it.c ? ' ✔' : ''}</span><span class="bar"><b style="width:${n / Math.max(1, Object.keys(R).length) * 100}%;${k === it.c ? 'background:var(--ok)' : ''}"></b></span><b>${n}</b></div>`).join('');
+    if (rv.dist) h = rv.dist.map((n, k) => `<div class="r"><b style="width:24px">${'ABCD'[k]}</b><span style="width:180px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(itemAnswers(r, it)[k])}${k === it.c ? ' ✔' : ''}</span><span class="bar"><b style="width:${n / Math.max(1, Object.keys(R).length) * 100}%;${k === it.c ? 'background:var(--ok)' : ''}"></b></span><b>${n}</b></div>`).join('');
     if (rv.tally) h = rv.tally.map(x => `<div class="r"><span style="width:180px">${nm(x.pid)}</span><span class="bar"><b style="width:${x.n / Math.max(1, Object.keys(R).length) * 100}%"></b></span><b>${x.n}</b></div>`).join('') || '<span class="mut">Geen stemmen</span>';
+    if (rv.wel) h = `<div class="r">Ik wel: ${rv.wel.map(nm).join(', ') || '–'}</div><div class="r">Ik nooit: ${rv.nooit.map(nm).join(', ') || '–'}</div>`;
+    if (rv.fast && !rv.dist) h = rv.fast.map(x => `<div class="r"><span style="width:180px">${nm(x.pid)}</span><b style="margin-left:auto">+${x.pts}</b></div>`).join('') || '<span class="mut">Niemand had het goed</span>';
     if (rv.rank) h = rv.rank.map(x => `<div class="r"><span style="width:180px">${nm(x.pid)}</span><span>${esc(x.v)}</span><b style="margin-left:auto">+${x.pts}</b></div>`).join('') || '<span class="mut">Geen antwoorden</span>';
   }
   if (st.t === 'mini-uitslag' && rv) h = rv.rank.map((x, i) => `<div class="r"><b>${i + 1}.</b><span style="width:160px">${esc(x.name)}</span><span>${esc(x.txt)}</span><b style="margin-left:auto">+${x.pts}</b></div>`).join('') || '<span class="mut">Niemand deed mee</span>';
@@ -310,6 +383,13 @@ $('#nctl').addEventListener('click', e => {
   if (c === 'reopen') { G.locked[st.key] = false; G.timerEnd = now() + 15000; changed() }
   if (c === 'drawer') { delete G.drawers[st.key]; pickDrawer(st); strokes[st.key] = []; bc.postMessage({ type: 'draw', key: st.key, m: { clear: true } }); changed() }
   if (c === 'restart') go(G.step);
+  if (c === 'bgoed' || c === 'bfout' || c === 'breset') {
+    const B = (G.buzz[st.key] = G.buzz[st.key] || { order: [], fout: [], winner: null }), cur = buzzCur(B);
+    if (c === 'bgoed' && cur) { B.winner = cur; G.scored[st.key] = { [cur]: Number(round(st).points) || 500 }; G.locked[st.key] = true; G.timerEnd = null; fx('goed'); fx('applaus') }
+    if (c === 'bfout' && cur) { B.fout.push(cur); fx('fout'); if (buzzCur(B)) setTimeout(() => fx('buzz'), 700) }
+    if (c === 'breset') { G.buzz[st.key] = { order: [], fout: [], winner: null }; delete G.scored[st.key]; G.locked[st.key] = false; G.timerEnd = now() + (Number(item(st).t) || 30) * 1000 }
+    changed();
+  }
   if (c.startsWith('m-')) fx('media-' + c.slice(2));
 });
 function drawPlayers() {

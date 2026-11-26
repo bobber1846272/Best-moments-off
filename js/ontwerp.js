@@ -86,15 +86,37 @@ function itemHTML(r, p, i, n) {
   if (r.type === 'wie') return `<div class="item"><div class="hd"><span class="num">${i + 1}</span><b>Wie van ons…?</b>${ctrl(p.replace(/\.\d+$/, ''), i, n)}</div>
     <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Vraag', p + '.q', { ph: 'Wie van ons…' })}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
     ${F('Momo zegt na de uitslag (mag leeg)', p + '.momo')}</div>`;
-  /* quiz / hit */
+  const hd = (t) => `<div class="hd"><span class="num">${i + 1}</span><b>${t}</b>${ctrl(p.replace(/\.\d+$/, ''), i, n)}</div>`;
+  if (r.type === 'waar') return `<div class="item">${hd('Stelling')}
+    <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Stelling', p + '.q')}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
+    <div class="row">${['Waar', 'Niet waar'].map((a, k) => `<label class="an" style="background:${k ? 'var(--p2)' : 'var(--p4)'};padding:10px 16px;font-weight:700"><input type="radio" name="c_${p}" data-b="${p}.c" data-t="r" value="${k}" ${it.c === k ? 'checked' : ''}> ${a}</label>`).join('')}<span class="mut small">Kies wat klopt</span></div>
+    ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
+  if (r.type === 'emoji') return `<div class="item">${hd('Emoji-raadsel')}
+    <div class="grid3">${F("Emoji's", p + '.q', { ph: '🎅🏠😱' })}${F('Hint (bijv. Film, Liedje)', p + '.hint')}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
+    ${F('Goede antwoorden (meerdere mag, scheid met /)', p + '.ans', { ph: 'Home Alone / Thuis alleen' })}
+    ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
+  if (r.type === 'volgorde') return `<div class="item">${hd('Volgorde')}
+    <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Opdracht', p + '.q', { ph: 'Zet van vroeg naar laat' })}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
+    <div class="mut small">Vul ze in de <b>goede</b> volgorde in. Op de telefoons staan ze door elkaar.</div>
+    <div class="ans">${(it.a || []).map((a, k) => `<div class="an" style="background:${['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)', '#ffb86b'][k]}"><b style="width:24px;text-align:center">${k + 1}</b><input class="inp" data-b="${p}.a.${k}" value="${esc(a)}" placeholder="${k ? (k === it.a.length - 1 ? 'Laatste' : 'Daarna') : 'Eerste'}">${it.a.length > 3 ? `<button class="btn sm ghost" data-act="delA" data-p="${p}" data-i="${k}" aria-label="Weg">✕</button>` : ''}</div>`).join('')}</div>
+    ${it.a.length < 5 ? `<div><button class="btn sm" data-act="addA" data-p="${p}">+ nog één</button></div>` : ''}
+    ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
+  if (r.type === 'buzzer') return `<div class="item">${hd('Buzzervraag')}
+    <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Vraag', p + '.q')}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
+    ${F('Antwoord (zie alleen jij als spelleider)', p + '.ans')}
+    ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
+  if (r.type === 'nooit') return `<div class="item">${hd('Ik heb nog nooit…')}
+    <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Stelling', p + '.q', { ph: 'Ik heb nog nooit…' })}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
+    ${F('Momo zegt bij de uitslag (mag leeg)', p + '.momo')}</div>`;
+  /* quiz / hit / foto / leugen */
   const cols = ['var(--p1)', 'var(--p2)', 'var(--p3)', 'var(--p4)'];
-  const answers = it.kind === 'getal' ? `<div class="grid2">${F('Het goede getal', p + '.n', { num: 1, step: 'any' })}<div class="mut small" style="align-self:end">Wie er het dichtst bij zit krijgt de meeste punten.</div></div>`
+  const answers = it.kind === 'open' ? F('Goede antwoorden (meerdere mag, scheid met /)', p + '.ans') : it.kind === 'getal' ? `<div class="grid2">${F('Het goede getal', p + '.n', { num: 1, step: 'any' })}<div class="mut small" style="align-self:end">Wie er het dichtst bij zit krijgt de meeste punten.</div></div>`
     : `<div class="ans">${(it.a || []).map((a, k) => `<div class="an" style="background:${cols[k]}"><input type="radio" name="c_${p}" data-b="${p}.c" data-t="r" value="${k}" ${it.c === k ? 'checked' : ''} aria-label="Dit is het goede antwoord"><input class="inp" data-b="${p}.a.${k}" value="${esc(a)}" placeholder="Antwoord ${'ABCD'[k]}">${it.a.length > 2 ? `<button class="btn sm ghost" data-act="delA" data-p="${p}" data-i="${k}" aria-label="Antwoord weg">✕</button>` : ''}</div>`).join('')}</div>
     <div class="row small mut">Vink het goede antwoord aan. ${it.a.length < 4 ? `<button class="btn sm" data-act="addA" data-p="${p}">+ antwoord</button>` : ''}</div>`;
-  return `<div class="item"><div class="hd"><span class="num">${i + 1}</span>${F('', p + '.kind', { sel: [['keuze', 'Meerkeuze'], ['getal', 'Getal raden']] }).replace('<label class="f">', '<label class="f" style="width:170px">')}${ctrl(p.replace(/\.\d+$/, ''), i, n)}</div>
+  return `<div class="item"><div class="hd"><span class="num">${i + 1}</span>${(r.type === 'leugen' ? '<b>Twee waarheden, één leugen</b>' : F('', p + '.kind', { sel: [['keuze', 'Meerkeuze'], ['getal', 'Getal raden'], ['open', 'Open vraag (typen)']] })).replace('<label class="f">', '<label class="f" style="width:170px">')}${ctrl(p.replace(/\.\d+$/, ''), i, n)}</div>
    <div class="grid2" style="grid-template-columns:3fr 1fr">${F('Vraag', p + '.q')}${F('Tijd (seconden)', p + '.t', { num: 1, min: 5 })}</div>
    ${answers}
-   ${mediaBox(p, r.type === 'hit' ? 'audio/*,video/*' : 'image/*,video/*,audio/*')}
+   ${r.type === 'foto' ? '<div class="mut small">Zet hier een foto bij: die begint helemaal ingezoomd en zoomt tijdens de vraag uit.</div>' : ''}${mediaBox(p, r.type === 'hit' ? 'audio/*,video/*' : r.type === 'foto' ? 'image/*' : 'image/*,video/*,audio/*')}
    ${F('Momo zegt bij het antwoord (mag leeg)', p + '.momo')}</div>`;
 }
 function secFinale() {
@@ -159,6 +181,7 @@ function bind(el, isChange) {
   if (!isChange && (el.type === 'checkbox' || el.type === 'radio' || el.tagName === 'SELECT')) return;
   setP(p, v); save();
   if (isChange && (el.tagName === 'SELECT' || p.endsWith('.title') || p === 'show.theme')) {
+    if (p.endsWith('.game')) setP(p.replace(/\.game$/, '.t'), MINIGAMES[v].t);
     if (p.endsWith('.kind')) { const it = getP(p.replace(/\.kind$/, '')); if (v === 'keuze' && !it.a) { it.a = ['', '', '', '']; it.c = 0 } if (v === 'getal' && it.n == null) it.n = 0 }
     draw();
   } else if (p.endsWith('.title') || p === 'name') drawSide();
@@ -170,7 +193,13 @@ async function upload(el) {
   setP(p + '.media', m.id); setP(p + '.mtype', m.type); save(); draw(); toast('Bestand toegevoegd');
 }
 function newItem(type) {
-  if (type === 'mini') return { id: uid(), game: 'shake', t: 15 };
+  if (type === 'mini') { const used = (Q.rounds.find(r => r.type === 'mini' && r.items.length) || { items: [] }).items.map(x => x.game); const g = Object.keys(MINIGAMES).find(k => !used.includes(k)) || 'shake'; return { id: uid(), game: g, t: MINIGAMES[g].t } }
+  if (type === 'waar') return { id: uid(), q: '', c: 0, t: 12 };
+  if (type === 'emoji') return { id: uid(), q: '', ans: '', hint: 'Film', t: 30 };
+  if (type === 'volgorde') return { id: uid(), q: 'Zet van vroeg naar laat', a: ['', '', '', ''], t: 30 };
+  if (type === 'buzzer') return { id: uid(), q: '', ans: '', t: 30 };
+  if (type === 'nooit') return { id: uid(), q: 'Ik heb nog nooit ', t: 15 };
+  if (type === 'leugen') return { id: uid(), kind: 'keuze', q: 'Wat is de leugen van …?', a: ['', '', ''], c: 0, t: 25 };
   if (type === 'teken') return { id: uid(), word: '', drawer: '', t: 60 };
   if (type === 'wie') return { id: uid(), q: 'Wie van ons ', t: 20 };
   return { id: uid(), kind: 'keuze', q: '', a: ['', '', '', ''], c: 0, t: 20 };
@@ -181,7 +210,7 @@ function act(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, p = b.dataset.p, i = +b.dataset.i;
   const ri = sel.startsWith('r:') ? +sel.slice(2) : -1;
-  if (a === 'addRound') { const t = b.dataset.type; Q.rounds.push({ id: uid(), type: t, title: ROUND_TYPES[t].name, intro: '', points: t === 'wie' ? 500 : 1000, items: [newItem(t)] }); sel = 'r:' + (Q.rounds.length - 1) }
+  if (a === 'addRound') { const t = b.dataset.type; Q.rounds.push({ id: uid(), type: t, title: ROUND_TYPES[t].name, intro: '', points: ['wie', 'nooit', 'buzzer'].includes(t) ? 500 : t === 'waar' ? 600 : 1000, items: [newItem(t)] }); sel = 'r:' + (Q.rounds.length - 1) }
   else if (a === 'rdel') { if (!confirm('Deze ronde verwijderen?')) return; Q.rounds.splice(ri, 1); sel = Q.rounds.length ? 'r:' + Math.max(0, ri - 1) : 'algemeen' }
   else if (a === 'rup' && ri > 0) { [Q.rounds[ri - 1], Q.rounds[ri]] = [Q.rounds[ri], Q.rounds[ri - 1]]; sel = 'r:' + (ri - 1) }
   else if (a === 'rdown' && ri < Q.rounds.length - 1) { [Q.rounds[ri + 1], Q.rounds[ri]] = [Q.rounds[ri], Q.rounds[ri + 1]]; sel = 'r:' + (ri + 1) }
@@ -189,7 +218,7 @@ function act(e) {
   else if (a === 'del') { if (!confirm('Verwijderen?')) return; getP(p).splice(i, 1) }
   else if (a === 'up' && i > 0) { const l = getP(p);[l[i - 1], l[i]] = [l[i], l[i - 1]] }
   else if (a === 'down') { const l = getP(p); if (i < l.length - 1)[l[i + 1], l[i]] = [l[i], l[i + 1]] }
-  else if (a === 'addA') { const it = getP(p); if (it.a.length < 4) it.a.push('') }
+  else if (a === 'addA') { const it = getP(p); if (it.a.length < (Q.rounds[ri] && Q.rounds[ri].type === 'volgorde' ? 5 : 4)) it.a.push('') }
   else if (a === 'delA') { const it = getP(p); it.a.splice(i, 1); if (it.c >= it.a.length) it.c = 0; else if (it.c > i) it.c-- }
   else if (a === 'delMedia') { setP(p + '.media', null); setP(p + '.mtype', null) }
   else if (a === 'addMoment') Q.finale.moments.push({ id: uid(), title: '', star: '', by: '', where: '', quote: '', media: null, mtype: null });

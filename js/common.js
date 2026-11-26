@@ -33,12 +33,37 @@ const ROUND_TYPES = {
   wie: { label: 'Wie van ons…?', name: 'Wie van ons…?', col: '#ff9fcd', desc: 'Iedereen kiest een speler. Wie met de meerderheid meestemt scoort.' },
   hit: { label: 'Raad de hit', name: 'Raad de hit', col: '#8fd3ff', desc: 'Speel een liedje af (geluidsbestand) en raad welke hit het is.' },
   mini: { label: 'Minigames', name: 'Minigames', col: '#c4f06a', desc: 'Schud de fles, snelste tikker of reactietest op de telefoon.' },
-  teken: { label: 'Teken het', name: 'Teken het', col: '#ffb86b', desc: 'Eén speler tekent op de telefoon, de rest raadt.' }
+  teken: { label: 'Teken het', name: 'Teken het', col: '#ffb86b', desc: 'Eén speler tekent op de telefoon, de rest raadt.' },
+  waar: { label: 'Waar of niet waar', name: 'Waar of niet waar', col: '#7ef0c8', desc: 'Stellingen over het jaar: klopt het of niet?' },
+  foto: { label: 'Fotoquiz', name: 'Wat zie je?', col: '#c9b2ff', desc: 'Een foto begint helemaal ingezoomd en zoomt langzaam uit. Wie raadt het eerst?' },
+  emoji: { label: 'Raad de emoji', name: 'Raad de emoji', col: '#fff27a', desc: "Emoji's als hint (film, liedje, uitje). Typ het antwoord op je telefoon." },
+  volgorde: { label: 'Zet in volgorde', name: 'Zet in volgorde', col: '#9fb4ff', desc: 'Zet vier dingen in de goede volgorde, bijvoorbeeld van vroeg naar laat in het jaar.' },
+  buzzer: { label: 'Buzzerronde', name: 'Snelste vinger', col: '#ff8a8a', desc: 'Druk als eerste op de buzzer en zeg het antwoord hardop. Jij keurt goed of fout.' },
+  nooit: { label: 'Ik heb nog nooit…', name: 'Ik heb nog nooit…', col: '#f7b5ff', desc: 'Wel of nooit gedaan? De kleinste groep krijgt de punten.' },
+  leugen: { label: 'Wat is de leugen?', name: 'Twee waarheden, één leugen', col: '#a5f2a0', desc: 'Drie uitspraken over iemand van de groep. Welke is gelogen?' }
 };
+/* welk soort antwoord hoort bij een onderdeel */
+function itemKind(r, it) {
+  if (!r || !it) return null;
+  switch (r.type) {
+    case 'wie': return 'wie'; case 'emoji': return 'open'; case 'volgorde': return 'volgorde'; case 'buzzer': return 'buzzer'; case 'nooit': return 'nooit'; case 'waar': return 'keuze';
+    default: return it.kind === 'getal' ? 'getal' : it.kind === 'open' ? 'open' : 'keuze';
+  }
+}
+function itemAnswers(r, it) { return r.type === 'waar' ? ['Waar', 'Niet waar'] : r.type === 'nooit' ? ['Ik wel', 'Ik nooit'] : (it.a || []) }
+const acceptList = it => String(it.ans || '').split(/[\/;,]| of /).map(x => x.trim()).filter(Boolean);
+const SEQCOL = ['#ffd93b', '#ff4f9a', '#3d8bff', '#2fbf71'];
 const MINIGAMES = {
-  shake: { label: 'Shake de fles', uitleg: 'Schud je telefoon zo hard als je kan. Eerste fles die knalt wint!' },
-  tik: { label: 'Snelste tikker', uitleg: 'Tik zo vaak als je kan op de knop!' },
-  reactie: { label: 'Reactietest', uitleg: 'Wacht tot je scherm groen wordt en tik dan zo snel mogelijk. Te vroeg = af!' }
+  shake: { label: 'Shake de fles', uitleg: 'Schud je telefoon zo hard als je kan. Eerste fles die knalt wint!', cat: 'prog', t: 15 },
+  tik: { label: 'Snelste tikker', uitleg: 'Tik zo vaak als je kan op de knop!', cat: 'cnt', unit: 'tikken', t: 10 },
+  reactie: { label: 'Reactietest', uitleg: 'Wacht tot je scherm groen wordt en tik dan zo snel mogelijk. Te vroeg = af!', cat: 'ms', t: 0 },
+  stopklok: { label: 'Stop de klok', uitleg: 'Stop de klok op precies 10,00 seconden. Na 3 seconden zie je de tijd niet meer!', cat: 'ms', t: 20 },
+  onthoud: { label: 'Onthoud de kleuren', uitleg: 'Kijk goed naar de kleuren op de tv en tik ze daarna in dezelfde volgorde.', cat: 'ms', t: 20 },
+  rekenen: { label: 'Rekenrace', uitleg: 'Los zoveel mogelijk sommen op. Fout = een punt eraf!', cat: 'cnt', unit: 'goed', t: 30 },
+  ballon: { label: 'Ballonnen knallen', uitleg: 'Tik zo snel mogelijk op de ballonnen die op je scherm verschijnen.', cat: 'cnt', unit: 'ballonnen', t: 20 },
+  kleur: { label: 'Kleurenchaos', uitleg: 'Tik op de kleur waarin het woord geschreven is, niet op wat er staat! Fout = een punt eraf.', cat: 'cnt', unit: 'goed', t: 30 },
+  poets: { label: 'Poets de beker', uitleg: 'Wrijf over je scherm tot de beker blinkt. Wie is als eerste klaar?', cat: 'prog', t: 20 },
+  vasthouden: { label: 'Laatste vinger', uitleg: 'Houd je vinger op de knop. Wie het langst volhoudt, wint!', cat: 'hold', t: 60 }
 };
 
 /* ---------- opslag (in de browser van de laptop) ---------- */
@@ -132,6 +157,7 @@ const Snd = {
   applaus(sec = 3) { for (let i = 0; i < sec * 40; i++) this.noise(.03, .02 + Math.random() * .05 * (1 - i / (sec * 40) * .6), i / 40 + Math.random() * .02, 1800 + Math.random() * 1500) },
   boe() { const a = this.A(); if (!a) return; [0, .05, .1].forEach((d, k) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(170 + k * 25, a.currentTime + d); o.frequency.linearRampToValueAtTime(110 + k * 20, a.currentTime + 1.4); g.gain.setValueAtTime(.0001, a.currentTime); g.gain.linearRampToValueAtTime(.05 * this.vol, a.currentTime + .2); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + 1.5); o.connect(g).connect(a.destination); o.start(a.currentTime + d); o.stop(a.currentTime + 1.6) }) },
   ooh() { const a = this.A(); if (!a) return; const o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(300, a.currentTime); o.frequency.linearRampToValueAtTime(520, a.currentTime + .5); o.frequency.linearRampToValueAtTime(260, a.currentTime + 1.3); g.gain.setValueAtTime(.0001, a.currentTime); g.gain.linearRampToValueAtTime(.12 * this.vol, a.currentTime + .2); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + 1.4); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 1.5) },
+  buzz() { this.tone(140, .45, 'sawtooth', .12); this.tone(147, .45, 'square', .06) },
   knal() { this.noise(.4, .5, 0); this.tone(90, .3, 'sine', .3) },
   fanfare() { [[392, 0], [392, .15], [392, .3], [523, .45], [659, .75], [784, 1.05]].forEach(([f, d]) => this.tone(f, .35, 'square', .05, d)) }
 };
@@ -170,7 +196,26 @@ function sampleQuiz() {
         { id: uid(), kind: 'keuze', q: 'Welke hit hoor je? (zet hier een geluidsfragment bij)', a: ['Hit 1', 'Hit 2', 'Hit 3', 'Hit 4'], c: 0, t: 20 }
       ] },
       { id: uid(), type: 'mini', title: 'Minigames', intro: 'Minigame tijd! Zet je drankje even neer.', points: 800, items: [
-        { id: uid(), game: 'shake', t: 15 }, { id: uid(), game: 'tik', t: 10 }, { id: uid(), game: 'reactie', t: 0 }
+        { id: uid(), game: 'shake', t: 15 }, { id: uid(), game: 'stopklok', t: 20 }, { id: uid(), game: 'onthoud', t: 20 }, { id: uid(), game: 'ballon', t: 20 }, { id: uid(), game: 'kleur', t: 25 }, { id: uid(), game: 'vasthouden', t: 60 }, { id: uid(), game: 'reactie', t: 0 }
+      ] },
+      { id: uid(), type: 'waar', title: 'Waar of niet waar', intro: 'Waar of niet waar! Eén ding is zeker: ik lieg nooit. Bijna nooit.', points: 600, items: [
+        { id: uid(), q: 'Bram heeft dit jaar meer dan 100 keer zijn sleutels kwijtgemaakt.', c: 1, t: 12, momo: 'Het waren er 99. Respect.' },
+        { id: uid(), q: 'Lotte heeft een hele zomer geen enkele zonnebrand gebruikt.', c: 0, t: 12 }
+      ] },
+      { id: uid(), type: 'emoji', title: 'Raad de emoji', intro: 'Raad de emoji! Typ het antwoord op je telefoon. Spelfouten mogen, een beetje.', points: 800, items: [
+        { id: uid(), q: '🎅🏠😱', ans: 'Home Alone', hint: 'Film', t: 30 },
+        { id: uid(), q: '🧊👸❄️', ans: 'Frozen / Frozen 2', hint: 'Film', t: 30 }
+      ] },
+      { id: uid(), type: 'nooit', title: 'Ik heb nog nooit…', intro: 'Ik heb nog nooit… Eerlijk zijn! De kleinste groep krijgt de punten.', points: 400, items: [
+        { id: uid(), q: 'Ik heb nog nooit een vlucht gemist.', t: 15 },
+        { id: uid(), q: 'Ik heb nog nooit gezongen in de karaoke.', t: 15 }
+      ] },
+      { id: uid(), type: 'volgorde', title: 'Zet in volgorde', intro: 'Zet in volgorde! Wie weet nog wanneer wat gebeurde?', points: 1000, items: [
+        { id: uid(), q: 'Zet deze uitjes van vroeg naar laat in het jaar', a: ['Wintersport', 'Koningsdag', 'Ibiza', 'Sinterklaas'], t: 30 }
+      ] },
+      { id: uid(), type: 'buzzer', title: 'Snelste vinger', intro: 'De buzzerronde! Wie het eerst drukt, mag antwoorden. Hardop!', points: 500, items: [
+        { id: uid(), q: 'Noem de hoofdstad van Australië', ans: 'Canberra', t: 30 },
+        { id: uid(), q: 'Hoeveel spelers staan er bij voetbal per team op het veld?', ans: '11', t: 30 }
       ] },
       { id: uid(), type: 'teken', title: 'Teken het', intro: 'Ronde vijf. Teken het! Eén van jullie tekent, de rest raadt. Picasso, eat your heart out.', points: 800, items: [
         { id: uid(), word: 'Zwembad', drawer: '', t: 60 }, { id: uid(), word: 'Tent', drawer: '', t: 60 }
@@ -206,6 +251,7 @@ function buildSteps(quiz) {
       const k = `r${ri}i${ii}`;
       if (r.type === 'mini') { S.push({ t: 'mini', r: ri, i: ii, key: k, label: `${MINIGAMES[it.game]?.label || 'Minigame'}` }); S.push({ t: 'mini-uitslag', r: ri, i: ii, key: k, label: 'Uitslag' }) }
       else if (r.type === 'teken') { S.push({ t: 'teken', r: ri, i: ii, key: k, label: `Tekenen: ${it.word}` }); S.push({ t: 'teken-uitslag', r: ri, i: ii, key: k, label: 'Uitslag' }) }
+      else if (r.type === 'buzzer') { S.push({ t: 'buzzer', r: ri, i: ii, key: k, label: `Buzzer ${ii + 1}: ${it.q}` }); S.push({ t: 'uitslag', r: ri, i: ii, key: k, label: 'Antwoord' }) }
       else { S.push({ t: 'vraag', r: ri, i: ii, key: k, label: `Vraag ${ii + 1}: ${it.q}` }); S.push({ t: 'uitslag', r: ri, i: ii, key: k, label: 'Antwoord + punten' }) }
     });
     if (quiz.show.tussenstand !== false) S.push({ t: 'stand', r: ri, label: 'Tussenstand' });
@@ -229,10 +275,23 @@ function momoLine(quiz, step, P) {
     case 'lobby': return 'Scan de code op het scherm, typ je naam en kies een kleur. Ik wacht. Ik heb de hele avond.';
     case 'uitleg': return `Het is heel simpel. We spelen ${quiz.rounds.length} rondes op je telefoon en verzamelen punten.${quiz.finale.moments.length ? ' Daarna de grote finale: ' + quiz.finale.title + '.' : ''} En wie aan het eind de meeste punten heeft, neemt de beker mee naar huis!`;
     case 'ronde': return r.intro || `Ronde ${step.r + 1}. ${r.title}!`;
-    case 'vraag': return r.type === 'wie' ? it.q : (r.type === 'hit' ? 'Luister goed. ' + (it.q || '') : it.q);
+    case 'vraag': { const k = itemKind(r, it);
+      if (r.type === 'hit') return 'Luister goed. ' + (it.q || '');
+      if (k === 'open' && r.type === 'emoji') return 'Welke ' + (it.hint || 'titel').toLowerCase() + ' zoeken we? Typ het op je telefoon.';
+      if (r.type === 'waar') return it.q + ' Waar, of niet waar?';
+      if (k === 'nooit') return it.q;
+      if (r.type === 'foto') return (it.q || 'Wat zie je hier?') + ' Hoe eerder je het weet, hoe meer punten.';
+      return it.q }
+    case 'buzzer': return it.q + ' Wie drukt als eerste?';
     case 'uitslag': {
+      const k = itemKind(r, it);
+      if (k === 'buzzer') { const w = P && P.reveal && P.reveal.winner && P.players && P.players.find(p => p.id === P.reveal.winner); return `Het antwoord was: ${it.ans || '?'}! ${w ? w.name + ' had hem!' : ''} ${it.momo || ''}` }
+      if (k === 'open') return `Het goede antwoord is: ${acceptList(it)[0] || ''}! ${it.momo || ''}`;
+      if (k === 'volgorde') return `De goede volgorde is: ${(it.a || []).join(', ')}. ${it.momo || ''}`;
+      if (k === 'nooit') { const R = P && P.reveal; return R ? `${(R.wel || []).length} van jullie wel, ${(R.nooit || []).length} nooit! ${it.momo || ''}` : '' }
+      if (r.type === 'waar') return `Dat was… ${it.c === 0 ? 'waar' : 'niet waar'}! ${it.momo || ''}`;
       if (r.type === 'wie') { const w = P && P.reveal && P.reveal.top; return w && w.length ? `Jullie hebben gekozen: ${w.join(' en ')}! ${it.momo || ''}` : 'Niemand durfde te kiezen. Lafaards!' }
-      if (it.kind === 'getal') return `Het goede antwoord is ${it.n}! ${it.momo || ''}`;
+      if (k === 'getal') return `Het goede antwoord is ${it.n}! ${it.momo || ''}`;
       return `Het goede antwoord is: ${(it.a || [])[it.c] || ''}! ${it.momo || ''}`;
     }
     case 'mini': return MINIGAMES[it.game]?.label + '! ' + MINIGAMES[it.game]?.uitleg;
