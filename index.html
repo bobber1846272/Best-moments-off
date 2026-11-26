@@ -1,68 +1,7 @@
 <!doctype html>
-<html lang="nl">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Best Moment Of</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css">
-<style>
-.hero{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;background:linear-gradient(160deg,var(--s1),var(--s2));color:#fff;border-radius:32px;padding:34px;margin-bottom:26px;overflow:hidden}
-.hero h1{font-size:clamp(34px,6vw,64px)}
-.hero h1 span{color:var(--acc)}
-.hero p{color:#e3dcff;font-size:18px;margin:10px 0 18px}
-.hero .momo{width:clamp(110px,16vw,190px)}
-.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
-.qc{display:flex;flex-direction:column;gap:10px}
-.qc h3{font-size:24px}
-.qc .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto}
-.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:30px}
-.how .n{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--acc);font-weight:900;margin-bottom:8px}
-@media(max-width:640px){.hero{grid-template-columns:1fr;text-align:center}.hero .momo{margin:0 auto}}
-</style>
-</head>
-<body>
-<div class="top"><a class="logo" href="index.html"><svg viewBox="0 0 140 150"><use href="#momo"/></svg>Best Moment Of</a><span class="sp"></span><a class="btn" href="speel.html">Meedoen met telefoon</a></div>
-<div class="wrap">
-  <div class="hero">
-    <div id="hm"></div>
-    <div><h1>Best Moment <span>Of</span></h1><p>Maak je eigen spelavond, presenteer hem op de tv en laat iedereen meespelen met hun telefoon.</p>
-    <div class="row"><button class="btn yel" id="new">+ Nieuwe show</button><label class="btn" style="background:#ffffff26;color:#fff">Show openen uit bestand<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>
-  </div>
-  <h2 style="margin-bottom:14px">Mijn shows</h2>
-  <div class="list" id="list"></div>
-  <div class="how">
-    <div class="card"><span class="n">1</span><h3>Ontwerp</h3><p class="mut">Zet je rondes, vragen, minigames en momenten klaar. Kies de showeffecten, zoals gordijnen en vuurwerk.</p></div>
-    <div class="card"><span class="n">2</span><h3>Spelleider</h3><p class="mut">Open de spelleider op je laptop en klik op “Presentatiescherm”. Sleep dat venster naar de tv en zet het op volledig scherm.</p></div>
-    <div class="card"><span class="n">3</span><h3>Spelen</h3><p class="mut">Vrienden scannen de QR-code op de tv. Jij klikt de show door, zij antwoorden op hun telefoon.</p></div>
-  </div>
-  <p class="mut small" style="margin-top:26px">Je shows worden bewaard in deze browser op deze computer. Maak af en toe een reservekopie met “Opslaan als bestand” in het ontwerpscherm.</p>
-</div>
-<script src="js/common.js"></script>
-<script>
-injectDefs();
-$('#hm').innerHTML = momoSVG('', 'bob');
-async function draw() {
-  const qs = (await DB.all('quizzes')).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const L = $('#list');
-  if (!qs.length) { L.innerHTML = '<div class="card mut">Nog geen shows. Klik op “Nieuwe show” om te beginnen met een voorbeeld dat je kunt aanpassen.</div>'; return }
-  L.innerHTML = qs.map(q => {
-    const n = q.rounds.reduce((s, r) => s + r.items.length, 0);
-    return `<div class="card qc"><span class="tag" style="align-self:flex-start;background:${THEMES[q.show?.theme]?.s1 || '#7357ff'};color:#fff">${esc(THEMES[q.show?.theme]?.label || 'Glamour')}</span>
-    <h3>${esc(q.name)}</h3><div class="mut small">${q.rounds.length} rondes · ${n} onderdelen · ${q.finale.moments.length} momenten in de finale</div>
-    <div class="acts"><a class="btn go" href="spelleider.html?id=${encodeURIComponent(q.id)}">▶ Show starten</a><a class="btn" href="ontwerp.html?id=${encodeURIComponent(q.id)}">Bewerken</a>
-    <button class="btn sm ghost" data-copy="${esc(q.id)}">Kopie maken</button><button class="btn sm danger" data-del="${esc(q.id)}">Verwijderen</button></div></div>`;
-  }).join('');
-}
-$('#new').onclick = async () => { const q = sampleQuiz(); await DB.put('quizzes', q); location.href = 'ontwerp.html?id=' + encodeURIComponent(q.id) };
-$('#imp').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const q = await importQuizFile(f); toast('Show geopend: ' + q.name); draw() } catch (x) { toast(x.message) } e.target.value = '' };
-$('#list').onclick = async e => {
-  const c = e.target.closest('[data-copy]'), d = e.target.closest('[data-del]');
-  if (c) { const q = await DB.get('quizzes', c.dataset.copy); const n = JSON.parse(JSON.stringify(q)); n.id = 'q_' + uid(); n.year = (q.year || new Date().getFullYear()) + 1; n.name = q.name.replace(/\d{4}/, n.year); if (n.name === q.name) n.name += ' (kopie)'; n.updated = Date.now(); await DB.put('quizzes', n); toast('Kopie gemaakt'); draw() }
-  if (d) { if (confirm('Deze show verwijderen? Dit kan niet ongedaan worden.')) { await DB.del('quizzes', d.dataset.del); draw() } }
-};
-draw();
-</script>
-</body>
-</html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verhuisd · Best Moment Of</title>
+<script>location.replace('https://sparkapps.nl/bestmoment/index.html' + location.search + location.hash)</script>
+</head><body style="font-family:system-ui,sans-serif;background:#5435ee;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center">
+<p>Best Moment Of is verhuisd naar <a style="color:#ffd93b" href="https://sparkapps.nl/bestmoment/">sparkapps.nl/bestmoment</a>.</p>
+</body></html>
