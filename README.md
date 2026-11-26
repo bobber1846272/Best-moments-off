@@ -29,6 +29,16 @@ Een eigen spelavond-show voor oudejaarsavond: jij presenteert op de tv, je vrien
 - **Teken het**: één speler tekent op de telefoon, de rest raadt.
 - **Finale**: momenten van het jaar kijken (foto of video), stemmen en de envelop. De hoofdrol van het winnende moment krijgt een bonus, net als iedereen die erop stemde.
 
+## Momenten laten insturen (finale)
+
+Rond eind december kun je vrienden een link sturen waarmee ze hun beste moment van het jaar insturen (foto of video, met titel, hoofdrolspeler en verhaal). Dit draait op de eigen Supabase-server van Sparkapps (`api.sparkapps.nl`).
+
+**Eén keer instellen:** open Supabase Studio op de server → SQL Editor → New query, plak de inhoud van `supabase/inzendingen.sql` en klik op Run.
+
+**Gebruiken:** Ontwerp → Finale → *Maak een inzendlink*. Deel de link of QR-code in de groepsapp. Bij elke inzending klik je op *In de finale* om hem mee te laten doen; de foto of video wordt dan naar je laptop gehaald. Met *Insturen staat open* zet je het insturen dicht als je klaar bent.
+
+Video's mogen maximaal 50 MB zijn. Foto's worden op de telefoon eerst verkleind.
+
 ## Showeffecten
 
 Thema's (Glamour, Après-ski, Disco, Tropisch, Luxe), toneelgordijnen, spotlights, lichtflitsen, confetti, vuurwerk, geluidseffecten, verschillende overgangen tussen schermen en aftellen naar middernacht. Vanuit de spelleider vuur je ze ook los af (applaus, tromgeroffel, boe, gordijn dicht…) en kun je Momo alles laten zeggen.

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#5435ee">
+<title>Stuur je moment in · Best Moment Of</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+html{background:var(--s2)}
+body{background:linear-gradient(160deg,var(--s1),var(--s2));min-height:100vh;color:#fff}
+.wrap{max-width:560px;margin:0 auto;padding:max(18px,env(safe-area-inset-top)) 16px 40px;display:flex;flex-direction:column;gap:16px}
+.hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
+.hero svg{width:120px}
+.hero h1{font-size:32px}
+.hero p{color:#e3dcff;margin:0;font-size:17px}
+.card{color:var(--navy);display:flex;flex-direction:column;gap:14px}
+.f label{display:block;font-weight:700;margin-bottom:6px}
+.f small{color:var(--mut);font-weight:500}
+textarea.inp{min-height:96px;resize:vertical}
+.f .pick{display:flex;margin:0;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:3px dashed var(--line);border-radius:20px;padding:22px;text-align:center;cursor:pointer;background:#faf8ff;font-weight:700}
+.f .pick:hover{border-color:var(--a1)}
+.f .pick span{font-size:40px;line-height:1}
+.prev{position:relative;border-radius:20px;overflow:hidden;background:#000}
+.prev img,.prev video{display:block;width:100%;max-height:340px;object-fit:contain}
+.prev button{position:absolute;top:10px;right:10px}
+.bar{height:14px;border-radius:99px;background:#ebe6ff;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--a1);transition:width .2s}
+.err{background:#ffe1e5;color:#b0203a;border-radius:14px;padding:10px 14px;font-weight:600}
+.big{font-size:60px;text-align:center;line-height:1}
+.btn.xl{min-height:58px;font-size:19px;width:100%}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero"><svg viewBox="0 0 140 150" aria-hidden="true"><use href="#momo"/></svg><h1 id="tt">Het beste moment</h1><p id="sub">Even laden…</p></div>
+  <div id="box"></div>
+</div>
+<script src="js/common.js"></script>
+<script>
+'use strict';
+injectDefs();
+const code = (new URLSearchParams(location.search).get('c') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+let file = null, fileURL = null, busy = false;
+const box = $('#box');
+
+function msg(icon, title, text, btn) {
+  box.innerHTML = `<div class="card" style="text-align:center"><div class="big">${icon}</div><h2>${title}</h2><p class="mut" style="margin:0">${text}</p>${btn || ''}</div>`;
+}
+async function start() {
+  if (!code) { $('#sub').textContent = ''; return msg('🤔', 'Deze link klopt niet', 'Vraag de spelleider om de goede link.') }
+  let info;
+  try { info = (await rpc('bmo_editie_info', { p_code: code }))[0] } catch (e) { $('#sub').textContent = ''; return msg('📡', 'Even geen verbinding', esc(e.message), '<button class="btn go xl" onclick="location.reload()">Opnieuw proberen</button>') }
+  if (!info) { $('#sub').textContent = ''; return msg('🤔', 'Deze link bestaat niet', 'Vraag de spelleider om de goede link.') }
+  $('#tt').textContent = info.titel;
+  document.title = 'Stuur je moment in · ' + info.titel;
+  if (!info.open) { $('#sub').textContent = ''; return msg('🔒', 'Insturen is gesloten', 'De momenten zijn al gekozen. Tot op het feest!') }
+  $('#sub').textContent = 'Wat was het grappigste, gekste of mooiste moment van het jaar? Stuur het in! Op het feest kijken we de momenten en stemt iedereen.';
+  form();
+}
+function form() {
+  const v = k => esc(localStorage.getItem('bmo-inz-' + k) || '');
+  box.innerHTML = `<form class="card" id="fm" novalidate>
+    <div class="f"><label for="naam">Jouw naam</label><input class="inp" id="naam" maxlength="60" autocomplete="given-name" value="${v('naam')}" required></div>
+    <div class="f"><label for="titel">Wat gebeurde er? <small>(kort, als titel)</small></label><input class="inp" id="titel" maxlength="120" placeholder="Daan fietst de gracht in" required></div>
+    <div class="f"><label for="hoofdrol">Wie is de hoofdrolspeler? <small>(de naam die die persoon in het spel gebruikt)</small></label><input class="inp" id="hoofdrol" maxlength="60" placeholder="Daan"></div>
+    <div class="f"><label for="waar">Waar en wanneer?</label><input class="inp" id="waar" maxlength="80" placeholder="Amsterdam, maart"></div>
+    <div class="f"><label for="verhaal">Het verhaal <small>(mag leeg)</small></label><textarea class="inp" id="verhaal" maxlength="500" placeholder="Hij zei nog: ik ken deze route!"></textarea></div>
+    <div class="f"><label>Foto of video</label><div id="media"></div><input type="file" id="file" accept="image/*,video/*" hidden></div>
+    <div id="err" class="err" hidden></div>
+    <div id="prog" hidden><div class="bar"><i id="pb"></i></div><p class="mut small" id="pt" style="margin:6px 0 0">Bezig met versturen…</p></div>
+    <button class="btn go xl" id="send" type="submit">Moment insturen ✨</button>
+  </form>`;
+  drawMedia();
+  $('#file').onchange = e => pickFile(e.target.files[0]);
+  $('#fm').onsubmit = e => { e.preventDefault(); send() };
+}
+function drawMedia() {
+  const m = $('#media');
+  if (!file) { m.innerHTML = `<label class="pick" for="file"><span>📸</span>Kies een foto of video<small class="mut" style="font-weight:500">Video max 50 MB (ongeveer een halve minuut)</small></label>`; return }
+  m.innerHTML = `<div class="prev">${file.type.startsWith('video') ? `<video src="${fileURL}" controls playsinline muted></video>` : `<img src="${fileURL}" alt="">`}<button type="button" class="btn sm" id="rm">✕ Andere kiezen</button></div>`;
+  $('#rm').onclick = () => { file = null; $('#file').value = ''; drawMedia() };
+}
+async function pickFile(f) {
+  err('');
+  if (!f) return;
+  if (!/^(image|video)\//.test(f.type)) return err('Kies een foto of een video.');
+  if (f.type.startsWith('image') && !/gif/.test(f.type)) { try { f = await shrink(f) } catch (e) { } }
+  if (f.size > 50 * 1024 * 1024) { $('#file').value = ''; return err('Dit bestand is te groot (max 50 MB). Kort de video in, of kies een kortere.') }
+  file = f; if (fileURL) URL.revokeObjectURL(fileURL); fileURL = URL.createObjectURL(f); drawMedia();
+}
+/* foto's verkleinen naar max 2000 pixels, scheelt veel uploadtijd */
+function shrink(f) {
+  return new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(f);
+    img.onload = () => {
+      const s = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(b => b && b.size < f.size ? res(new File([b], 'moment.jpg', { type: 'image/jpeg' })) : res(f), 'image/jpeg', .86);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej() };
+    img.src = u;
+  });
+}
+function err(t) { const e = $('#err'); if (!e) return; e.textContent = t; e.hidden = !t }
+async function send() {
+  if (busy) return;
+  const g = id => $('#' + id).value.trim();
+  if (!g('naam')) { err('Vul je naam in.'); return $('#naam').focus() }
+  if (!g('titel')) { err('Vertel in een paar woorden wat er gebeurde.'); return $('#titel').focus() }
+  if (!file && !confirm('Je hebt geen foto of video gekozen. Toch insturen?')) return;
+  busy = true; err(''); $('#send').disabled = true; $('#prog').hidden = false;
+  try {
+    let pad = null, mtype = null;
+    if (file) {
+      mtype = file.type.startsWith('video') ? 'video' : 'image';
+      const ext = (file.name.match(/\.([a-z0-9]{2,5})$/i) || [, mtype === 'video' ? 'mp4' : 'jpg'])[1].toLowerCase();
+      pad = code + '/' + crypto.getRandomValues(new Uint32Array(2)).join('') + Date.now().toString(36) + '.' + ext;
+      await srvUpload(pad, file, p => { $('#pb').style.width = Math.round(p * 95) + '%'; $('#pt').textContent = 'Bezig met uploaden… ' + Math.round(p * 100) + '%' });
+    }
+    $('#pt').textContent = 'Bijna klaar…';
+    await rpc('bmo_insturen', { p_code: code, p_naam: g('naam'), p_titel: g('titel'), p_hoofdrol: g('hoofdrol'), p_waar: g('waar'), p_verhaal: g('verhaal'), p_pad: pad, p_mtype: mtype });
+    $('#pb').style.width = '100%';
+    try { localStorage.setItem('bmo-inz-naam', g('naam')) } catch (e) { }
+    file = null;
+    $('#sub').textContent = '';
+    msg('🎉', 'Bedankt, je moment is binnen!', 'Wie weet zie je het terug in de finale. Momo is benieuwd!', '<button class="btn yel xl" id="again">Nog een moment insturen</button>');
+    $('#again').onclick = () => { $('#sub').textContent = 'Nog een moment? Leuk!'; form() };
+  } catch (e) {
+    err(e.message); $('#send').disabled = false; $('#prog').hidden = true;
+  } finally { busy = false }
+}
+start();
+</script>
+</body>
+</html>

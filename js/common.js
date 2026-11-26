@@ -339,3 +339,39 @@ function toast(msg, ms = 2600) {
   t.textContent = msg; t.style.opacity = 1; t.hidden = false;
   clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = 0 }, ms);
 }
+
+/* ---------- inzendlink: eigen Supabase-server (Sparkapps) ---------- */
+/* Alleen de publieke anon-sleutel hoort hier. NOOIT de service_role-sleutel. */
+const BMO_SERVER = {
+  url: 'https://api.sparkapps.nl',
+  key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk0MDUxNTIyLCJleHAiOjE5NTE3MzE1MjJ9.vWGI1gdjT-ILo6M_BgcoYwOD0dLLa2d2zySa6XnO8-Y'
+};
+const SRV_OVERRIDE = new URLSearchParams(location.search).get('server');
+const SRV = SRV_OVERRIDE ? { url: SRV_OVERRIDE.replace(/\/$/, ''), key: BMO_SERVER.key } : BMO_SERVER;
+const SRV_BUCKET = 'bmo-momenten';
+function srvHeaders(extra) { return Object.assign({ apikey: SRV.key, Authorization: 'Bearer ' + SRV.key }, extra || {}) }
+async function rpc(fn, args) {
+  let r;
+  try { r = await fetch(SRV.url + '/rest/v1/rpc/' + fn, { method: 'POST', headers: srvHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(args || {}) }) }
+  catch (e) { throw new Error('De server is niet bereikbaar. Probeer het zo nog eens.') }
+  const txt = await r.text(); let j = null; try { j = txt ? JSON.parse(txt) : null } catch (e) { }
+  if (!r.ok) throw new Error((j && (j.message || j.error)) || 'Er ging iets mis (' + r.status + ')');
+  return j;
+}
+function srvFileURL(pad) { return SRV.url + '/storage/v1/object/public/' + SRV_BUCKET + '/' + pad.split('/').map(encodeURIComponent).join('/') }
+function srvUpload(pad, blob, onProg) {
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', SRV.url + '/storage/v1/object/' + SRV_BUCKET + '/' + pad);
+    const h = srvHeaders({ 'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'false', 'cache-control': '3600' });
+    for (const k in h) x.setRequestHeader(k, h[k]);
+    x.upload.onprogress = e => e.lengthComputable && onProg && onProg(e.loaded / e.total);
+    x.onload = () => x.status < 300 ? res() : rej(new Error(x.status === 413 ? 'Dit bestand is te groot (max 50 MB).' : 'Uploaden lukte niet (' + x.status + ').'));
+    x.onerror = () => rej(new Error('Uploaden lukte niet. Check je internet en probeer opnieuw.'));
+    x.send(blob);
+  });
+}
+function inzendURL(code) {
+  const base = location.href.replace(/[^/]*([?#].*)?$/, '');
+  return base + 'inzenden.html?c=' + code + (SRV_OVERRIDE ? '&server=' + encodeURIComponent(SRV_OVERRIDE) : '');
+}

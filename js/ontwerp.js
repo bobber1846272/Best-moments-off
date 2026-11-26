@@ -130,8 +130,75 @@ function secFinale() {
   ${F('Titel van de finale', f + '.title')}${F('Momo zegt bij de start', f + '.intro', { area: 1 })}
   <div class="grid3">${F('Stemtijd (seconden)', f + '.voteTime', { num: 1, min: 10 })}${F('Bonus voor de hoofdrol', f + '.bonusStar', { num: 1, step: 100 })}${F('Bonus voor wie erop stemde', f + '.bonusVoter', { num: 1, step: 100 })}</div>
   <p class="mut small">Spelers kunnen niet op hun eigen moment stemmen. De naam bij “In de hoofdrol” moet hetzelfde zijn als de naam die die persoon in het spel intypt.</p></div>
+  ${secInzend()}
   ${ms}<div><button class="btn go" data-act="addMoment">+ moment toevoegen</button></div>`;
 }
+/* ---------- inzendlink ---------- */
+let INZ = { code: null, list: null, open: true, err: '', busy: false };
+function secInzend() {
+  const z = Q.finale.inzend;
+  if (!z) return `<div class="card sec"><h2>Momenten laten insturen</h2><p class="mut">Maak een link die je in de groepsapp zet. Vrienden sturen daarmee hun beste moment in, met foto of video. Jij kiest hier welke in de finale komen.</p>
+    <div><button class="btn go" data-act="inzMaak">🔗 Maak een inzendlink</button></div>${INZ.err ? `<p class="err">${esc(INZ.err)}</p>` : ''}</div>`;
+  const url = inzendURL(z.code);
+  const L = INZ.code === z.code ? INZ.list : null;
+  const inFin = id => Q.finale.moments.some(m => m.inz === id);
+  const cards = !L ? `<p class="mut">${INZ.busy ? 'Inzendingen ophalen…' : ''}</p>` : !L.length ? '<p class="mut">Nog niets ingestuurd. Deel de link en kijk later nog eens.</p>' :
+    `<div class="inzl">${L.map(x => `<div class="inz ${inFin(x.id) ? 'on' : ''}">
+      <a class="th" href="${x.pad ? esc(srvFileURL(x.pad)) : '#'}" target="_blank" rel="noopener">${!x.pad ? '<span>📝</span>' : x.mtype === 'video' ? `<video src="${esc(srvFileURL(x.pad))}#t=0.5" preload="metadata" muted playsinline></video><span class="pl">▶</span>` : `<img src="${esc(srvFileURL(x.pad))}" alt="" loading="lazy">`}</a>
+      <div class="tx"><b>${esc(x.titel)}</b><small>Door ${esc(x.naam)}${x.hoofdrol ? ' · hoofdrol: ' + esc(x.hoofdrol) : ''}${x.waar ? ' · ' + esc(x.waar) : ''}</small>${x.verhaal ? `<p>${esc(x.verhaal)}</p>` : ''}</div>
+      <div class="row">${inFin(x.id) ? `<button class="btn sm yel" data-act="inzUit" data-id="${x.id}">✓ In de finale</button>` : `<button class="btn sm go" data-act="inzIn" data-id="${x.id}">+ In de finale</button>`}<button class="btn sm danger" data-act="inzDel" data-id="${x.id}" aria-label="Verwijderen">Verwijderen</button></div></div>`).join('')}</div>`;
+  return `<div class="card sec"><h2>Ingestuurde momenten</h2>
+    <div class="inzh"><div class="qr">${typeof qrcode === 'function' ? qrSVG(url) : ''}</div><div style="display:grid;gap:10px;flex:1">
+      <p class="mut" style="margin:0">Zet deze link in de groepsapp. Iedereen kan er een moment mee insturen. Klik op <b>In de finale</b> bij de momenten die meedoen.</p>
+      <input class="inp" readonly value="${esc(url)}" id="inzurl">
+      <div class="row"><button class="btn sm go" data-act="inzCopy">Kopieer link</button><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Bekijk de pagina</a>
+      <button class="btn sm" data-act="inzOpen" aria-pressed="${INZ.open ? 'false' : 'true'}">${INZ.open ? '🟢 Insturen staat open' : '🔒 Insturen is dicht'}</button><button class="btn sm ghost" data-act="inzLaad">↻ Vernieuwen</button></div></div></div>
+    ${INZ.err ? `<p class="err">${esc(INZ.err)}</p>` : ''}
+    ${L ? `<p style="margin:14px 0 8px"><b>${L.length} ingestuurd</b> · ${Q.finale.moments.filter(m => m.inz).length} in de finale</p>` : ''}${cards}</div>`;
+}
+async function inzLaad() {
+  const z = Q.finale.inzend; if (!z || INZ.busy) return;
+  INZ.busy = true; INZ.err = '';
+  try {
+    const rows = await rpc('bmo_lijst', { p_code: z.code, p_sleutel: z.sleutel }) || [];
+    if (!rows.length) throw new Error('Deze inzendlink hoort niet bij deze quiz of is weg.');
+    INZ.code = z.code; INZ.open = rows[0].editie_open; INZ.list = rows.filter(r => r.id);
+  } catch (e) { INZ.err = e.message }
+  INZ.busy = false; if (sel === 'finale') draw();
+}
+async function inzAct(a, b) {
+  const z = Q.finale.inzend, id = b.dataset.id;
+  try {
+    if (a === 'inzMaak') {
+      b.disabled = true;
+      const r = (await rpc('bmo_maak_editie', { p_titel: Q.finale.title }))[0];
+      Q.finale.inzend = { code: r.code, sleutel: r.sleutel }; INZ = { code: r.code, list: [], open: true, err: '', busy: false };
+      save(); draw(); toast('Inzendlink gemaakt!'); return;
+    }
+    if (a === 'inzCopy') { const u = $('#inzurl').value; try { await navigator.clipboard.writeText(u) } catch (e) { $('#inzurl').select(); document.execCommand('copy') } toast('Link gekopieerd. Plak hem in de groepsapp!'); return }
+    if (a === 'inzLaad') { await inzLaad(); toast('Bijgewerkt'); return }
+    if (a === 'inzOpen') { const r = await rpc('bmo_zet_open', { p_code: z.code, p_sleutel: z.sleutel, p_open: !INZ.open }); INZ.open = !!r; draw(); toast(INZ.open ? 'Insturen staat weer open' : 'Insturen is dicht'); return }
+    const x = (INZ.list || []).find(v => v.id === id); if (!x) return;
+    if (a === 'inzIn') {
+      b.disabled = true; b.textContent = 'Ophalen…';
+      let media = null, mtype = null;
+      if (x.pad) {
+        const r = await fetch(srvFileURL(x.pad)); if (!r.ok) throw new Error('Kon het bestand niet ophalen.');
+        const bl = await r.blob(); const m = await saveMedia(new File([bl], x.pad.split('/').pop(), { type: bl.type || (x.mtype === 'video' ? 'video/mp4' : 'image/jpeg') }));
+        media = m.id; mtype = x.mtype || m.type;
+      }
+      Q.finale.moments.push({ id: uid(), inz: x.id, title: x.titel, star: x.hoofdrol, by: x.naam, where: x.waar, quote: x.verhaal, media, mtype });
+      save(); draw(); toast('Staat in de finale!'); return;
+    }
+    if (a === 'inzUit') { Q.finale.moments = Q.finale.moments.filter(m => m.inz !== id); save(); draw(); return }
+    if (a === 'inzDel') {
+      if (!confirm('Dit ingestuurde moment echt weghalen? Dat kan niet ongedaan worden.')) return;
+      await rpc('bmo_verwijder', { p_code: z.code, p_sleutel: z.sleutel, p_id: id });
+      INZ.list = INZ.list.filter(v => v.id !== id); draw(); toast('Weggehaald'); return;
+    }
+  } catch (e) { toast(e.message, 4000); draw() }
+}
+
 function secShow() {
   const s = Q.show, ck = (k, t, d) => `<label class="opt"><input type="checkbox" data-b="show.${k}" data-t="c" ${s[k] ? 'checked' : ''}><div><b>${t}</b><span>${d}</span></div></label>`;
   return `<div class="card sec"><h2>Show &amp; effecten</h2><p class="mut">Kies hoe de presentatie eruitziet. Tijdens de show kun je effecten ook los afvuren vanaf het spelleiderscherm.</p>
@@ -158,7 +225,7 @@ function draw() {
   drawSide();
   let h = '';
   if (sel === 'algemeen') h = secAlgemeen();
-  else if (sel === 'finale') h = secFinale();
+  else if (sel === 'finale') { h = secFinale(); if (Q.finale.inzend && INZ.code !== Q.finale.inzend.code && !INZ.busy && !INZ.err) setTimeout(inzLaad) }
   else if (sel === 'show') h = secShow();
   else if (sel.startsWith('r:')) { const i = +sel.slice(2); if (Q.rounds[i]) h = secRound(i); else { sel = 'algemeen'; return draw() } }
   $('#main').innerHTML = h;
@@ -209,6 +276,7 @@ $('#main').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key ==
 function act(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act, p = b.dataset.p, i = +b.dataset.i;
+  if (a.startsWith('inz')) return inzAct(a, b);
   const ri = sel.startsWith('r:') ? +sel.slice(2) : -1;
   if (a === 'addRound') { const t = b.dataset.type; Q.rounds.push({ id: uid(), type: t, title: ROUND_TYPES[t].name, intro: '', points: ['wie', 'nooit', 'buzzer'].includes(t) ? 500 : t === 'waar' ? 600 : 1000, items: [newItem(t)] }); sel = 'r:' + (Q.rounds.length - 1) }
   else if (a === 'rdel') { if (!confirm('Deze ronde verwijderen?')) return; Q.rounds.splice(ri, 1); sel = Q.rounds.length ? 'r:' + Math.max(0, ri - 1) : 'algemeen' }
