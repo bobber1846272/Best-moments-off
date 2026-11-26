@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#5435ee">
+<title>Meespelen · Best Moment Of</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+html,body{height:100%}
+body{background:linear-gradient(160deg,var(--s1),var(--s2));color:#fff;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.app{min-height:100%;display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.bar{display:flex;align-items:center;gap:10px;padding:4px 0 12px}
+.bar .nm{font-weight:800;font-size:18px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .sc{background:#ffffff26;border-radius:99px;padding:6px 14px;font-weight:800;white-space:nowrap}
+.bar .rk{font-size:13px;color:#e3dcff}
+.scr{flex:1;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.scr.top{justify-content:flex-start}
+h1{font-size:34px}h2{font-size:26px}
+.sub{color:#e3dcff;font-size:17px}
+.center{text-align:center}
+.momo{width:120px;margin:0 auto}
+.card{background:#fff;color:var(--navy)}
+.inp{font-size:20px;min-height:56px;color:var(--navy)}
+.btn.xl{min-height:60px;font-size:20px;width:100%}
+.cols{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.cols button{width:48px;height:48px;border-radius:50%;border:4px solid transparent;cursor:pointer}
+.cols button[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px var(--navy)}
+.ans{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;max-height:520px}
+.ans button{border:0;border-radius:24px;color:var(--navy);font-weight:800;font-size:19px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;cursor:pointer;box-shadow:0 5px 0 #00000030;line-height:1.15;min-height:120px}
+.ans button .l{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:#fff;font-size:20px}
+.ans button:active{transform:translateY(3px);box-shadow:0 2px 0 #00000030}
+.plist{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.plist button{display:flex;align-items:center;gap:10px;padding:10px;border-radius:18px;border:0;background:#ffffff22;color:#fff;font-weight:700;font-size:17px;cursor:pointer;text-align:left}
+.plist button:active{background:#ffffff44}
+.plist button:disabled{opacity:.35}
+.plist .av{width:38px;height:38px}
+.big{font-size:64px;font-weight:900;line-height:1}
+.res{border-radius:28px;padding:26px 20px;text-align:center;color:var(--navy)}
+.res.ok{background:#c4f06a}.res.no{background:#ff9fb0}.res.mid{background:#fff}
+.ring{width:96px;height:96px;margin:0 auto;display:grid;place-items:center;border-radius:50%;background:#ffffff26;font-size:40px;font-weight:900}
+.tapbtn{flex:1;min-height:260px;border-radius:50%;aspect-ratio:1;align-self:center;width:min(80vw,340px);border:0;background:var(--acc);color:var(--navy);font-size:44px;font-weight:900;box-shadow:0 10px 0 #00000035;cursor:pointer;touch-action:manipulation}
+.tapbtn:active{transform:translateY(6px);box-shadow:0 4px 0 #00000035}
+.prog{height:26px;border-radius:99px;background:#ffffff26;overflow:hidden}
+.prog b{display:block;height:100%;width:0;background:var(--acc);border-radius:99px;transition:width .2s}
+.react{position:fixed;inset:0;display:grid;place-items:center;font-size:56px;font-weight:900;z-index:20;text-align:center;padding:20px;touch-action:manipulation}
+.react.wacht{background:#e8445a}.react.go{background:#2fbf71}.react.klaar{background:var(--s2)}
+.cvw{background:#fff;border-radius:20px;overflow:hidden;touch-action:none;aspect-ratio:4/3;width:100%}
+.cvw canvas{width:100%;height:100%;display:block;touch-action:none}
+.pal{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pal button{width:40px;height:40px;border-radius:50%;border:3px solid #ffffff55;cursor:pointer}
+.pal button[aria-pressed=true]{border-color:#fff;transform:scale(1.15)}
+.word{background:#fff;color:var(--navy);border-radius:18px;padding:10px 16px;font-size:26px;font-weight:900;text-align:center}
+.mlist{display:grid;gap:10px}
+.mlist button{display:flex;gap:12px;align-items:center;text-align:left;padding:16px;border-radius:20px;border:0;background:#fff;color:var(--navy);font-weight:800;font-size:18px;cursor:pointer}
+.mlist button:disabled{opacity:.4}
+.mlist .nr{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--acc);flex:none}
+.top3{display:grid;gap:8px}
+.top3 div{display:flex;gap:10px;align-items:center;background:#ffffff1f;border-radius:16px;padding:8px 12px;font-weight:700}
+.top3 div.me{background:#ffffff44}
+.top3 .n{margin-left:auto}
+.stat{position:fixed;left:50%;top:max(6px,env(safe-area-inset-top));transform:translateX(-50%);background:#000a;padding:4px 12px;border-radius:99px;font-size:13px;z-index:30}
+.wobble{animation:shake .3s 2}
+</style>
+</head>
+<body>
+<div class="app"><div class="bar" id="bar" hidden></div><div class="scr" id="scr"></div></div>
+<div class="stat" id="stat" hidden></div>
+<script src="lib/mqtt.min.js"></script>
+<script src="js/common.js"></script>
+<script src="js/speel.js"></script>
+</body>
+</html>

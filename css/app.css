@@ -1,0 +1,62 @@
+/* Best Moment Of — stijl */
+:root{--s1:#7357ff;--s2:#5435ee;--acc:#ffd93b;--navy:#1d1838;--ink:#1d1838;--mut:#6b6488;--line:#e4def8;--bg:#f4f1ff;--card:#fff;--a1:#6a4cff;--p1:#ffd93b;--p2:#ff9fcd;--p3:#8fd3ff;--p4:#c4f06a;--ok:#2fbf71;--bad:#ff5a6e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{font:16px/1.45 'Outfit',system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.03em;line-height:1.05}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--a1)}
+[hidden]{display:none!important}
+
+/* knoppen en velden */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:99px;border:0;background:#ebe6ff;color:var(--navy);font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap;transition:transform .1s,background .2s}
+.btn:hover{background:#ddd5ff}
+.btn:active{transform:scale(.97)}
+.btn.go{background:var(--a1);color:#fff}
+.btn.go:hover{background:#5a3cf0}
+.btn.yel{background:var(--acc);color:var(--navy)}
+.btn.pink{background:var(--p2)}
+.btn.ghost{background:transparent;border:2px solid var(--line)}
+.btn.sm{min-height:34px;padding:6px 12px;font-size:14px}
+.btn.danger{background:#ffe1e5;color:#b0203a}
+.btn[aria-pressed=true]{background:var(--acc);color:var(--navy)}
+.inp{width:100%;min-height:44px;padding:10px 14px;border-radius:14px;border:2px solid var(--line);background:#fff;outline:none}
+.inp:focus{border-color:var(--a1)}
+textarea.inp{min-height:70px;resize:vertical}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--mut)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grow{flex:1}
+.card{background:var(--card);border-radius:24px;padding:20px;box-shadow:0 2px 0 #00000008}
+.mut{color:var(--mut)}
+.small{font-size:14px}
+.tag{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#ebe6ff}
+.av{display:inline-grid;place-items:center;border-radius:50%;font-weight:800;color:var(--navy);flex:none;width:36px;height:36px;font-size:16px}
+.momo{display:block}
+
+/* bovenbalk */
+.top{display:flex;align-items:center;gap:14px;padding:12px max(16px,3vw);background:var(--navy);color:#fff;flex-wrap:wrap}
+.top .logo{font-weight:900;font-size:20px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}
+.top .logo svg{width:34px}
+.top .btn{background:#ffffff1f;color:#fff}
+.top .btn:hover{background:#ffffff33}
+.top .btn.go{background:var(--a1)}
+.top .btn.yel{background:var(--acc);color:var(--navy)}
+.top .sp{flex:1}
+.wrap{max-width:1180px;margin:0 auto;padding:22px max(16px,3vw) 60px}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 20px;border-radius:99px;font-weight:600;z-index:999;box-shadow:0 8px 30px #0004;transition:opacity .3s;max-width:90vw;text-align:center}
+
+@keyframes pop{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+@keyframes rise{from{transform:translateY(30%);opacity:0}to{transform:none;opacity:1}}
+@keyframes bob{50%{transform:translateY(-3%) rotate(-2deg)}}
+@keyframes blink{50%{opacity:.35}}
+@keyframes shake{25%{transform:rotate(-5deg) translateX(-1%)}75%{transform:rotate(5deg) translateX(1%)}}
+@keyframes talk{from{transform:scale(1,1)}to{transform:scale(1.03,.96)}}
+.pop{animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
+.rise{animation:rise .7s cubic-bezier(.2,1.2,.4,1) both}
+.bob{animation:bob 2.6s ease-in-out infinite}
+.blink{animation:blink 1.4s ease-in-out infinite}
+.shake{animation:shake .35s ease-in-out infinite}
+.talk{animation:talk .22s ease-in-out infinite alternate!important;transform-origin:50% 100%}
+@media(prefers-reduced-motion:reduce){.bob,.shake,.blink{animation:none}}

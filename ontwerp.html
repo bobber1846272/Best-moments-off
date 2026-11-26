@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ontwerp · Best Moment Of</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<style>
+.ed{display:grid;grid-template-columns:290px 1fr;gap:22px;max-width:1280px;margin:0 auto;padding:22px max(16px,3vw) 80px}
+.side{display:flex;flex-direction:column;gap:8px;position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;padding-bottom:10px}
+.nav{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 12px;border-radius:16px;border:2px solid transparent;background:#fff;cursor:pointer;font-weight:700}
+.nav:hover{border-color:var(--line)}
+.nav.on{border-color:var(--a1);background:#f0ecff}
+.nav .dot{width:28px;height:28px;border-radius:10px;flex:none;display:grid;place-items:center;font-size:13px;font-weight:900}
+.nav small{display:block;font-weight:500;color:var(--mut);font-size:13px}
+.side h4{margin:14px 4px 2px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.main{display:flex;flex-direction:column;gap:18px}
+.sec h2{font-size:30px;margin-bottom:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.item{border:2px solid var(--line);border-radius:22px;padding:16px;display:grid;gap:12px;background:#fff}
+.item .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.item .num{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800}
+.ans{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.an{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;border-radius:16px}
+.an input[type=radio]{width:22px;height:22px;accent-color:var(--navy);flex:none}
+.an .inp{border:0;min-height:38px}
+.media{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.media img,.media video{max-height:90px;border-radius:12px}
+.opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:18px;border:2px solid var(--line);background:#fff;cursor:pointer}
+.opt input{width:22px;height:22px;accent-color:var(--a1);flex:none;margin-top:2px}
+.opt b{display:block}
+.opt span{font-size:14px;color:var(--mut)}
+.themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.th{border-radius:20px;padding:14px;color:#fff;cursor:pointer;border:4px solid transparent;font-weight:800;min-height:90px;display:flex;flex-direction:column;justify-content:space-between}
+.th.on{border-color:var(--navy);box-shadow:0 0 0 3px #fff inset}
+.addbar{display:flex;flex-wrap:wrap;gap:8px}
+#saved{font-size:14px;color:#cfc6ff}
+@media(max-width:860px){.ed{grid-template-columns:1fr}.side{position:static;max-height:none}.grid2,.grid3,.ans{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top"><a class="logo" href="index.html"><svg viewBox="0 0 140 150"><use href="#momo"/></svg>Ontwerp</a><span id="saved">Alles bewaard</span><span class="sp"></span>
+<button class="btn" id="exp">Opslaan als bestand</button><a class="btn yel" id="play">▶ Show starten</a></div>
+<div class="ed">
+  <nav class="side" id="side"></nav>
+  <main class="main" id="main"></main>
+</div>
+<script src="js/common.js"></script>
+<script src="js/ontwerp.js"></script>
+</body>
+</html>

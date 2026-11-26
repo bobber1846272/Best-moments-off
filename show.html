@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presentatie · Best Moment Of</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/show.css">
+</head>
+<body>
+<div id="wrap">
+  <div class="stage" id="stage">
+    <div class="deco" id="deco"></div>
+    <div class="beams" id="beams"><div class="beam" style="left:6%"></div><div class="beam" style="left:40%;animation-delay:-1.7s"></div><div class="beam" style="left:72%;animation-delay:-3.1s"></div></div>
+    <div id="scenes"></div>
+    <canvas id="fxc"></canvas>
+    <div class="curtain" id="curtain"><div class="cl"></div><div class="cr"></div><div class="valance"></div></div>
+    <div class="flash" id="flash"></div>
+    <div class="cc" id="cc" hidden></div>
+    <div class="conn" id="conn" hidden>Wachten op het spelleiderscherm…</div>
+  </div>
+</div>
+<div class="startov" id="startov"><div>
+  <svg viewBox="0 0 140 150" style="width:140px;margin:0 auto 10px;display:block" class="bob"><use href="#momo"/></svg>
+  <h1>Klaar voor de show?</h1>
+  <p>Sleep dit venster naar de tv en klik dan op de knop. Daarna gaat het scherm vol beeld en kan Momo praten.</p>
+  <button class="btn yel" id="startb" style="font-size:22px;min-height:64px;padding:14px 34px">Start presentatie</button>
+  <p class="small" style="opacity:.7;margin-top:16px">Tip: de toets F zet volledig scherm aan of uit.</p>
+</div></div>
+<button class="fsb" id="fsb" title="Volledig scherm (F)">⛶</button>
+<script src="lib/qrcode.js"></script>
+<script src="js/common.js"></script>
+<script src="js/show.js"></script>
+</body>
+</html>
